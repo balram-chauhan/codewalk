@@ -1,0 +1,66 @@
+{
+  "name": "codewalk",
+  "displayName": "Codewalk",
+  "description": "Walk through your code like a debugger, narrated by AI, with your own input data.",
+  "version": "0.1.0",
+  "publisher": "codewalk",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/balram-chauhan/codewalk" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Debuggers", "Education", "Other"],
+  "keywords": ["walkthrough", "debugger", "ai", "onboarding", "code review"],
+  "activationEvents": ["onLanguage:python"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "codewalk.start", "title": "Walk through this function", "category": "Codewalk" },
+      { "command": "codewalk.stop", "title": "Stop walkthrough", "category": "Codewalk" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "codewalk.start", "when": "editorLangId == python", "group": "navigation@90" }
+      ]
+    },
+    "configuration": {
+      "title": "Codewalk",
+      "properties": {
+        "codewalk.python": {
+          "type": "string",
+          "default": "",
+          "description": "Python interpreter that has codewalk installed (pip install codewalk[ai]). Empty: use python.defaultInterpreterPath, then python3."
+        },
+        "codewalk.narrator": {
+          "type": "string",
+          "enum": ["auto", "claude", "rules"],
+          "default": "auto",
+          "description": "auto uses Claude when credentials are available (ANTHROPIC_API_KEY or `ant auth login`), otherwise offline rule-based narration."
+        },
+        "codewalk.model": {
+          "type": "string",
+          "default": "",
+          "description": "Claude model for narration. Empty: claude-opus-5-5."
+        },
+        "codewalk.autoPlayDelayMs": {
+          "type": "number",
+          "default": 1800,
+          "description": "Pause between steps in auto-play."
+        },
+        "codewalk.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a 'Walk through' link above Python functions."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.6.0"
+  }
+}

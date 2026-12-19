@@ -1,0 +1,7 @@
+{
+  "python_path": ["."],
+  "boundaries": [
+    {"target": "shop.payments.charge", "response": {"id": "ch_123", "status": "succeeded"}},
+    {"target": "shop.events.publish", "response": null}
+  ]
+}
