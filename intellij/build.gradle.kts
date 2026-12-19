@@ -31,9 +31,9 @@ dependencies {
 kotlin {
     jvmToolchain(21)
     compilerOptions {
-        // IntelliJ 2024.3 ships Kotlin 2.1: don't use anything newer from the standard library.
-        apiVersion = KotlinVersion.KOTLIN_2_1
-        languageVersion = KotlinVersion.KOTLIN_2_1
+        // IntelliJ 2024.3 supports Kotlin API 2.0: don't use anything newer from the standard library.
+        apiVersion = KotlinVersion.KOTLIN_2_0
+        languageVersion = KotlinVersion.KOTLIN_2_0
     }
 }
 
