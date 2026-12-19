@@ -2,8 +2,12 @@
 
 Walk through a Python function line by line with your own input data, narrated by AI.
 
+Narration uses the language model **already in VS Code**, such as GitHub Copilot, through the
+VS Code Language Model API. Codewalk sends your code nowhere itself. The first time, VS Code asks
+you to allow Codewalk to use that model.
+
 1. Install the engine for the interpreter your project uses:
-   `pip install "codewalk[ai] @ git+https://github.com/balram-chauhan/codewalk"`
+   `pip install "codewalk @ git+https://github.com/balram-chauhan/codewalk"`
 2. Click **▶ Walk through** above a function (or right-click inside it and choose
    **Codewalk: Walk through this function**).
 3. Pick the input: a JSON file, typed JSON, or the input you used last time. Optionally say what
@@ -19,9 +23,10 @@ Boundaries (HTTP, queues, DB writes) are stubbed from `codewalk.json` in your wo
 | Setting | Default | |
 |---|---|---|
 | `codewalk.python` | empty | Interpreter with codewalk installed. Empty: `python.defaultInterpreterPath`, then `python3`. |
-| `codewalk.narrator` | `auto` | `claude`, `rules` (offline) or `auto` (Claude when credentials exist). |
-| `codewalk.model` | empty | Claude model; default `claude-opus-5-5`. |
+| `codewalk.narrator` | `ide` | `ide`: VS Code's own model. `endpoint`: your gateway or local model from `codewalk.json`. `rules`: offline. `anthropic`: opt in to the Anthropic API. |
+| `codewalk.ideModelFamily` | empty | With `ide`: prefer this model family, such as `gpt-4o` or `claude-sonnet`. |
+| `codewalk.model` | empty | Model name for `endpoint` or `anthropic`. |
 | `codewalk.autoPlayDelayMs` | `1800` | Pause between auto-play steps. |
 | `codewalk.codeLens` | `true` | Show **▶ Walk through** above functions. |
 
-For AI narration, sign in with `ant auth login` or set `ANTHROPIC_API_KEY` in the environment VS Code starts from.
+With no model in VS Code, Codewalk falls back to offline narration, so the walkthrough still works.

@@ -20,6 +20,8 @@ classifiers = [
 dependencies = ["debugpy>=1.8"]
 
 [project.optional-dependencies]
+# Only for the opt-in Anthropic narrator. Local, gateway, IDE and MCP narration need nothing extra.
+anthropic = ["anthropic>=2.0"]
 ai = ["anthropic>=2.0"]
 dev = ["pytest>=8", "anthropic>=2.0"]
 

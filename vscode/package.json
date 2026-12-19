@@ -5,20 +5,49 @@
   "version": "0.1.0",
   "publisher": "codewalk",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/balram-chauhan/codewalk" },
-  "engines": { "vscode": "^1.90.0" },
-  "categories": ["Debuggers", "Education", "Other"],
-  "keywords": ["walkthrough", "debugger", "ai", "onboarding", "code review"],
-  "activationEvents": ["onLanguage:python"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/balram-chauhan/codewalk"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Debuggers",
+    "Education",
+    "Other"
+  ],
+  "keywords": [
+    "walkthrough",
+    "debugger",
+    "ai",
+    "onboarding",
+    "code review"
+  ],
+  "activationEvents": [
+    "onLanguage:python"
+  ],
   "main": "./out/extension.js",
   "contributes": {
     "commands": [
-      { "command": "codewalk.start", "title": "Walk through this function", "category": "Codewalk" },
-      { "command": "codewalk.stop", "title": "Stop walkthrough", "category": "Codewalk" }
+      {
+        "command": "codewalk.start",
+        "title": "Walk through this function",
+        "category": "Codewalk"
+      },
+      {
+        "command": "codewalk.stop",
+        "title": "Stop walkthrough",
+        "category": "Codewalk"
+      }
     ],
     "menus": {
       "editor/context": [
-        { "command": "codewalk.start", "when": "editorLangId == python", "group": "navigation@90" }
+        {
+          "command": "codewalk.start",
+          "when": "editorLangId == python",
+          "group": "navigation@90"
+        }
       ]
     },
     "configuration": {
@@ -31,14 +60,25 @@
         },
         "codewalk.narrator": {
           "type": "string",
-          "enum": ["auto", "claude", "rules"],
-          "default": "auto",
-          "description": "auto uses Claude when credentials are available (ANTHROPIC_API_KEY or `ant auth login`), otherwise offline rule-based narration."
+          "enum": [
+            "ide",
+            "endpoint",
+            "rules",
+            "anthropic"
+          ],
+          "default": "ide",
+          "enumDescriptions": [
+            "Use the language model already in VS Code (for example GitHub Copilot). Codewalk sends nothing anywhere itself.",
+            "Use your organization's LLM gateway or a local model (Ollama, LM Studio, vLLM) configured in codewalk.json or CODEWALK_LLM_BASE_URL.",
+            "Offline, rule-based narration. No model at all.",
+            "Opt in to calling the Anthropic API directly. Sends code to Anthropic; needs ANTHROPIC_API_KEY or `ant auth login`."
+          ],
+          "description": "Which model explains each step. The default keeps your code where it already is."
         },
         "codewalk.model": {
           "type": "string",
           "default": "",
-          "description": "Claude model for narration. Empty: claude-opus-5-5."
+          "description": "Model name for the 'endpoint' or 'anthropic' narrator. Empty: the one in codewalk.json (endpoint) or claude-opus-5-5 (anthropic)."
         },
         "codewalk.autoPlayDelayMs": {
           "type": "number",
@@ -49,6 +89,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show a 'Walk through' link above Python functions."
+        },
+        "codewalk.ideModelFamily": {
+          "type": "string",
+          "default": "",
+          "description": "With the 'ide' narrator: prefer this model family (for example gpt-4o or claude-sonnet). Empty: the first available model."
         }
       }
     }
@@ -56,11 +101,12 @@
   "scripts": {
     "compile": "tsc -p .",
     "watch": "tsc -watch -p .",
-    "package": "vsce package"
+    "package": "vsce package",
+    "test": "tsc -p . && node --test out/test/narration.test.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "@types/vscode": "^1.90.0",
+    "@types/vscode": "~1.90.0",
     "typescript": "^5.6.0"
   }
 }

@@ -96,6 +96,7 @@ class Walkthrough:
         self._output: list[str] = []
         self._client: DAPClient | None = None
         self._stopped = False
+        self._last: Step | None = None
         self._source_cache: dict[str, list[str]] = {}
 
     # -- public API --------------------------------------------------------
@@ -105,6 +106,17 @@ class Walkthrough:
         if action not in ACTIONS:
             raise ValueError(f"action must be one of {ACTIONS}")
         self._override = action
+
+    def annotate(self, narration: str, risk: str = "", action: str | None = None) -> None:
+        """Record the caller's own narration of the last step (client narrator).
+
+        It becomes part of the history later prompts see, and its action is used
+        for the next move unless ``override`` says otherwise.
+        """
+        if self._last is not None:
+            self._last.narration, self._last.risk = narration, risk
+            if action in ACTIONS:
+                self._last.action = action
 
     def stop(self) -> None:
         self._stopped = True
@@ -325,10 +337,13 @@ class Walkthrough:
                     )
                 )
                 step.narration, step.risk, step.action = decision.narration, decision.risk, decision.action
+                step.narration_request = decision.request
+                step.source = self.source_window(path, line, radius=8)
                 if path and line:
                     last_line[depth] = (path, line)
                 history.append(step)
                 index += 1
+                self._last = step
 
                 yield step
 

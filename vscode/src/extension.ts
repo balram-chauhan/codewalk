@@ -6,6 +6,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
 import { EngineClient, Step } from "./engine";
+import { IdeNarrator, Narration } from "./ideModel";
 import { PanelCommand, WalkPanel } from "./panel";
 import { functionAt, listFunctions } from "./targets";
 
@@ -127,6 +128,10 @@ class Session {
   private auto = false;
   private done = false;
   private disposed = false;
+  private ide?: IdeNarrator;
+  private label = "";
+  private pending?: Narration;
+  private cancel = new vscode.CancellationTokenSource();
 
   constructor(
     private folder: vscode.WorkspaceFolder,
@@ -141,20 +146,33 @@ class Session {
 
   async begin() {
     const cfg = vscode.workspace.getConfiguration("codewalk", this.folder.uri);
+    const choice = cfg.get<string>("narrator", "ide");
+    // ide: the engine calls no model and VS Code's own model answers each step.
+    const engineNarrator = ({ ide: "client", endpoint: "auto", rules: "rules", anthropic: "anthropic" } as Record<string, string>)[choice] ?? "client";
+    let label = choice;
     try {
       this.panel.setStatus("Starting the debugger…", true);
+      if (choice === "ide") {
+        this.ide = new IdeNarrator(cfg.get<string>("ideModelFamily", ""));
+        const name = await this.ide.modelName();
+        label = name ? `${name} (your IDE's model)` : "offline rules (no IDE model found)";
+      }
       await this.engine.request("initialize");
       const started = await this.engine.request<{ sessionId: string; narrator: string }>("walkthrough/start", {
         target: this.target,
         cwd: this.folder.uri.fsPath,
         input: this.input,
         goal: this.goal || undefined,
-        narrator: cfg.get<string>("narrator", "auto"),
+        narrator: engineNarrator,
         model: cfg.get<string>("model") || undefined,
         python: pythonPath(this.folder),
       });
       this.sessionId = started.sessionId;
-      this.panel.setStatus(`${this.target} · narrator: ${started.narrator === "ClaudeNarrator" ? "Claude" : "offline rules"}`);
+      if (choice !== "ide") {
+        label = ({ ClaudeNarrator: "Anthropic API (opt-in)", OpenAICompatibleNarrator: "your configured endpoint", RuleNarrator: "offline rules" } as Record<string, string>)[started.narrator] ?? started.narrator;
+      }
+      this.label = label;
+      this.panel.setStatus(`${this.target} · narrator: ${label}`);
       await this.advance();
     } catch (err) {
       this.fail(err);
@@ -187,8 +205,27 @@ class Session {
     this.busy = true;
     this.panel.setStatus("Thinking…", true);
     try {
-      const { step } = await this.engine.request<{ step: Step }>("walkthrough/next", { sessionId: this.sessionId, action });
-      this.panel.setStatus(this.target);
+      const params: Record<string, unknown> = { sessionId: this.sessionId, action };
+      if (this.pending) {
+        // Hand the IDE model's narration back so later prompts see it; an explicit button wins over its action.
+        Object.assign(params, { narration: this.pending.narration, risk: this.pending.risk, action: action ?? this.pending.action });
+        this.pending = undefined;
+      }
+      const { step } = await this.engine.request<{ step: Step }>("walkthrough/next", params);
+      if (this.ide && step.narration_request) {
+        this.panel.setStatus("Your IDE's model is explaining this step…", true);
+        try {
+          const answer = await this.ide.narrate(step, this.cancel.token);
+          if (answer) {
+            Object.assign(step, { narration: answer.narration, risk: answer.risk, action: answer.action });
+            this.pending = answer;
+          }
+        } catch (err) {
+          output.appendLine(`IDE model: ${err instanceof Error ? err.message : String(err)}`);
+          step.narration += " (IDE model unavailable, showing offline narration)";
+        }
+      }
+      this.panel.setStatus(`${this.target} · narrator: ${this.label}`);
       this.panel.showStep(step);
       if (step.kind === "done") {
         this.done = true;
@@ -230,6 +267,7 @@ class Session {
     if (this.disposed) { return; }
     this.disposed = true;
     this.auto = false;
+    this.cancel.cancel();
     if (this.sessionId && !this.done) { void this.engine.request("walkthrough/stop", { sessionId: this.sessionId }).catch(() => undefined); }
     this.engine.dispose();
     this.clearHighlight();
