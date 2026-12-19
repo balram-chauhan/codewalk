@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codewalk"
+version = "0.1.0"
+description = "Walk through your code like a debugger, narrated by AI, driven by your own input data."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Balram Chauhan" }]
+keywords = ["debugger", "dap", "code walkthrough", "ai", "onboarding", "code review"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Debuggers",
+]
+dependencies = ["debugpy>=1.8"]
+
+[project.optional-dependencies]
+ai = ["anthropic>=2.0"]
+dev = ["pytest>=8", "anthropic>=2.0"]
+
+[project.scripts]
+codewalk = "codewalk.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/balram-chauhan/codewalk"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

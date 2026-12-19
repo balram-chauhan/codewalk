@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codewalk mockup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0e13;--panel:#141821;--panel2:#1a1f2a;--rule:#262c3a;--ink:#e8eaf0;--mute:#9aa3b6;--acc:#4c8dff;--acc2:#a9c6ff;--flag:#ff6b5e;--chg:#1f3768;--mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 10px;font-weight:700;letter-spacing:-.01em}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 8px}
+h3{font-size:15px;margin:0;font-weight:600;color:var(--mute)}
+p{margin:0}
+.lede{color:var(--mute);max-width:70ch}
+.note{font-size:13px;color:var(--mute)}
+header.band{padding-bottom:16px}
+.app{display:grid;gap:14px;grid-template-columns:270px minmax(0,1fr) 300px;grid-template-areas:"in code side"}
+@media(max-width:1150px){.app{grid-template-columns:minmax(0,1fr) 300px;grid-template-areas:"code side" "in in"}}
+@media(max-width:780px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"code" "side" "in"}}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px}
+#inP{grid-area:in;padding:14px;display:flex;flex-direction:column;gap:10px}
+#codeCol{grid-area:code;display:flex;flex-direction:column;gap:14px}
+#side{grid-area:side;display:flex;flex-direction:column;gap:14px}
+.tabs{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--rule);font:13px var(--mono);color:var(--mute)}
+.tabs b{color:var(--ink);font-weight:600;background:var(--panel2);padding:4px 10px;border-radius:6px}
+.tabs .sp{flex:1}
+.code{overflow-x:auto;padding:8px 0;font:14px/1.75 var(--mono)}
+.ln{display:flex;align-items:center;white-space:pre;min-width:max-content;padding-right:16px;border-left:3px solid transparent;transition:background .2s}
+.ln .no{width:38px;text-align:right;color:#56607a;padding-right:6px;flex:none}
+.ln .mk{width:16px;flex:none;text-align:center;color:var(--acc);font-size:10px}
+.ln.ran .mk::before{content:"●";opacity:.45}
+.ln.cur{background:#1b2a4a;border-left-color:var(--acc)}
+.ln.cur .mk::before{content:"▶";opacity:1}
+.ln.cur .no{color:var(--ink)}
+.ln.skip code{opacity:.3}
+.ln.skip .no{opacity:.4}
+.hint{margin-left:18px;font-size:12.5px;color:var(--acc2);background:#18243e;padding:0 8px;border-radius:4px}
+.ln.cur .hint{background:var(--acc);color:#fff}
+.k{color:#c792ea}.s{color:#c3e88d}.n{color:#f78c6c}.c{color:#637089}.f{color:#82aaff}
+#narr{padding:16px;display:flex;flex-direction:column;gap:12px}
+.nhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.who{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:600;font-size:14px}
+.dot{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#9cc0ff,var(--acc));flex:none}
+.tag{font-size:12.5px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--rule);color:var(--acc2)}
+.tag.fl{border-color:var(--flag);color:var(--flag)}
+#ntext{font-size:17px;line-height:1.5;min-height:3em}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--panel2);color:var(--ink);cursor:pointer}
+button:hover{border-color:#3a4458}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.tgl{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);min-height:44px;cursor:pointer;margin-left:auto}
+.tgl input{width:20px;height:20px;accent-color:var(--acc)}
+#tl{display:flex;gap:3px}
+#tl button{flex:1;min-height:14px;height:14px;padding:0;border-radius:3px;border:0;background:#2a3142}
+#tl button.done{background:#3a5a9a}
+#tl button.now{background:var(--acc)}
+#tl button.fl{box-shadow:inset 0 -3px 0 var(--flag)}
+.sec{padding:14px}
+.sec h3{margin-bottom:8px}
+.vars{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;font:13.5px/1.6 var(--mono)}
+.vars .nm{color:var(--mute)}
+.vars .vl{overflow-wrap:anywhere}
+.vars .chg{background:var(--chg);border-radius:4px;padding:0 4px;margin:0 -4px}
+.was{color:var(--mute);font-size:12px;margin-left:6px;text-decoration:line-through}
+.stack{list-style:none;margin:0;padding:0;font:13.5px/1.8 var(--mono)}
+.stack li{color:var(--mute)}
+.stack li:first-child{color:var(--ink)}
+.stack li:first-child::before{content:"▶ ";color:var(--acc)}
+.path{display:flex;flex-wrap:wrap;gap:6px}
+.path span{font-size:13px;padding:4px 10px;border-radius:6px;background:var(--panel2);border:1px solid var(--rule);color:#56607a}
+.path span.on{color:var(--ink);border-color:var(--acc)}
+.path span.fl.on{border-color:var(--flag)}
+.res{margin-top:10px;font:600 22px var(--mono)}
+.res small{font:13px Inter,sans-serif;color:var(--mute);display:block}
+.presets{display:flex;flex-direction:column;gap:6px}
+.presets button{text-align:left;font-weight:500;font-size:14px;padding:8px 12px;line-height:1.3}
+.presets button.on{border-color:var(--acc);background:#1b2a4a}
+.presets button small{display:block;color:var(--mute);font-size:12.5px;font-weight:400}
+textarea{width:100%;min-height:260px;resize:vertical;font:13.5px/1.5 var(--mono);background:#0f1218;color:var(--ink);border:1px solid var(--rule);border-radius:8px;padding:10px}
+#err{font-size:13px;color:var(--flag);min-height:1.2em}
+#err.ok{color:var(--acc2)}
+.how{border-top:1px solid var(--rule);background:#10131a}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:22px}
+@media(max-width:900px){.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.flow{grid-template-columns:minmax(0,1fr)}}
+.flow div{padding:16px;border-top:3px solid var(--acc);background:var(--panel)}
+.flow h4{margin:0 0 6px;font-size:17px}
+.flow p{font-size:15px;color:var(--mute)}
+.flow code,.parts code{font:13.5px var(--mono);color:var(--acc2)}
+.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 28px;margin-top:26px}
+@media(max-width:700px){.parts{grid-template-columns:minmax(0,1fr)}}
+.parts p{font-size:15px;color:var(--mute)}
+.parts b{color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.ln{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Live code walkthrough</h1>
+<p class="lede">Give the code some data and it walks you through the run, line by line, explaining what happens and why. Change the input on the left and the path changes with it.</p>
+<p class="note" style="margin-top:8px">Mockup: the run is simulated in the page with sample data. No real debugger or AI is connected yet.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap app">
+  <section id="inP" class="card">
+    <h3>Input data</h3>
+    <div class="presets" id="presets"></div>
+    <label for="data" class="note">Or edit the JSON. The walk re-runs as you type.</label>
+    <textarea id="data" spellcheck="false" aria-label="Input data as JSON"></textarea>
+    <div id="err" role="status"></div>
+  </section>
+
+  <div id="codeCol">
+    <section class="card">
+      <div class="tabs"><b>checkout.py</b><span class="sp"></span><span id="fnName">checkout()</span></div>
+      <div class="code" id="code"></div>
+    </section>
+    <section class="card" id="narr" aria-live="polite">
+      <div class="nhead"><span class="who"><span class="dot"></span>Narrator</span><span id="tags"></span><span class="sp" style="flex:1"></span><span id="count"></span></div>
+      <p id="ntext"></p>
+      <div id="tl"></div>
+      <div class="ctrls">
+        <button id="back">Back</button>
+        <button id="next" class="pri">Next</button>
+        <button id="play">Play</button>
+        <button id="reset">Restart</button>
+        <label class="tgl" title="Skip plumbing like logging and summarise loops after the first pass"><input type="checkbox" id="focus" checked> Focus mode</label>
+      </div>
+      <p class="note">Keys: ← and → to step, space to play. Focus mode skips plumbing such as logging and summarises loops after the first pass.</p>
+    </section>
+  </div>
+
+  <aside id="side">
+    <section class="card sec"><h3>Variables</h3><div class="vars" id="vars"></div></section>
+    <section class="card sec"><h3>Call stack</h3><ul class="stack" id="stack"></ul></section>
+    <section class="card sec"><h3>Path for this input</h3><div class="path" id="path"></div><div class="res" id="res"></div></section>
+  </aside>
+</div></main>
+
+<section class="band how"><div class="wrap">
+<h2>How the real version would work</h2>
+<p class="lede">The real tool runs your actual code with your data, so the walk is never a guess. The AI only decides where to stop and what to say.</p>
+<div class="flow">
+  <div><h4>You give it a starting point</h4><p>A failing test, a JSON payload, or a call like <code>checkout(cart, user)</code>. Same idea as the input panel above.</p></div>
+  <div><h4>A real debugger runs it</h4><p>It talks the Debug Adapter Protocol, the one VS Code uses, so it gets real lines and real values from <code>debugpy</code> (Python), <code>js-debug</code> (Node) or Delve (Go) without building a debugger.</p></div>
+  <div><h4>The AI narrator steers</h4><p>At each stop it reads the frame and what changed, then picks step in, step over or run ahead. It skips plumbing, summarises loops and flags surprises like the silent zero coupon.</p></div>
+  <div><h4>The editor follows along</h4><p>The extension moves the highlight, shows inline values and writes the narration. The run saves as a trace you can replay later or attach to a pull request.</p></div>
+</div>
+<div class="parts">
+  <p><b>What this mockup fakes.</b> The steps come from a small script in the page that copies what the Python function would do. In the real tool, the debugger produces them and an LLM writes the narration.</p>
+  <p><b>Open-source shape (working names).</b> <code>walkthrough-core</code> records traces through any DAP debugger, <code>walkthrough-narrator</code> turns a trace into a guided walk with a pluggable model, and front ends sit on top: a VS Code extension first, then a web replay viewer for PR reviews.</p>
+</div>
+</div></section>
+
+<script>
+{
+const SRC=[
+'import logging',
+'log = logging.getLogger("shop")',
+'',
+'def coupon_value(code, subtotal):',
+'    if code == "SAVE20" and subtotal >= 50:',
+'        return subtotal * 0.20',
+'    if code == "FLAT10":',
+'        return 10',
+'    return 0',
+'',
+'def checkout(cart, user, coupon=None):',
+'    log.info("checkout started for %s", user["id"])',
+'    subtotal = 0',
+'    for item in cart:',
+'        subtotal += item["price"] * item["qty"]',
+'',
+'    discount = 0',
+'    if user["tier"] == "gold":',
+'        discount = subtotal * 0.10',
+'    elif subtotal > 100:',
+'        discount = 5',
+'',
+'    if coupon:',
+'        discount += coupon_value(coupon, subtotal)',
+'',
+'    shipping = 0 if subtotal - discount >= 75 else 7.99',
+'    total = round(subtotal - discount + shipping, 2)',
+'    return total'];
+
+const PRESETS=[
+ {label:'Gold member with SAVE20',sub:'Discount drops it below free shipping',data:{cart:[{name:'Coffee beans',price:12.5,qty:2},{name:'Burr grinder',price:41,qty:1},{name:'Mug',price:9,qty:2}],user:{id:'u_481',tier:'gold'},coupon:'SAVE20'}},
+ {label:'Big cart, regular member',sub:'Bulk discount, free shipping',data:{cart:[{name:'Desk lamp',price:58,qty:1},{name:'Bulbs',price:6,qty:4},{name:'Cable tray',price:24,qty:2}],user:{id:'u_207',tier:'silver'},coupon:null}},
+ {label:'Small order with SAVE20',sub:'Coupon rule fails on the minimum',data:{cart:[{name:'Notebook',price:8,qty:2},{name:'Pens',price:4,qty:4}],user:{id:'u_930',tier:'silver'},coupon:'SAVE20'}},
+ {label:'Typo in the coupon',sub:'SAVE2O with a letter O',data:{cart:[{name:'Headphones',price:60,qty:1}],user:{id:'u_115',tier:'silver'},coupon:'SAVE2O'}},
+ {label:'FLAT10 coupon',sub:'Fixed amount off',data:{cart:[{name:'Backpack',price:45,qty:1},{name:'Bottle',price:15,qty:1}],user:{id:'u_662',tier:'silver'},coupon:'FLAT10'}}];
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const m=n=>(Math.round(n*100)/100).toFixed(2);
+const MONEY=['subtotal','discount','shipping','total'];
+const num=x=>Number.isInteger(x)?x+'.0':String(x);
+function py(k,x){
+  if(x===null||x===undefined)return 'None';
+  if(typeof x==='boolean')return x?'True':'False';
+  if(typeof x==='number')return MONEY.includes(k)?m(x):String(x);
+  if(typeof x==='string')return "'"+x+"'";
+  if(Array.isArray(x))return '['+x.length+' item'+(x.length===1?'':'s')+']';
+  return '{'+Object.entries(x).map(([a,b])=>a+': '+(typeof b==='number'&&a==='price'?num(b):py(a,b))).join(', ')+'}';
+}
+
+function trace(inp){
+  const cart=inp.cart, user=inp.user, coupon=inp.coupon||null;
+  const S=[]; let fr='checkout', v={cart,user,coupon}, stack=['checkout'];
+  const P=(line,text,o={})=>S.push(Object.assign({line,text,frame:fr,vars:JSON.parse(JSON.stringify(v)),stack:[...stack],ch:[],tag:'',hint:'',skip:[],detail:false,focus:false,path:'',flag:false},o));
+  const n=cart.length;
+  P(11,`checkout() is called with ${n} item${n===1?'':'s'} for user ${user.id} (${user.tier} tier) and ${coupon?`coupon "${coupon}"`:'no coupon'}.`,{tag:'Call',ch:['cart','user','coupon']});
+  P(12,'Logs that checkout started. This is plumbing: nothing changes, so focus mode skips it.',{tag:'Plumbing',detail:true});
+  v.subtotal=0;P(13,'Starts a running subtotal at 0.',{ch:['subtotal'],hint:'subtotal = 0'});
+  if(!n)P(14,'The cart is empty, so the loop body never runs.',{tag:'Loop',skip:[15],hint:'0 items'});
+  cart.forEach((it,i)=>{
+    const d=i>0; v.item=it;
+    P(14,`Takes item ${i+1} of ${n}: ${it.name}, ${it.qty} × ${m(it.price)}.`,{tag:'Loop',ch:['item'],detail:d,hint:`item = ${it.name}`});
+    const add=it.price*it.qty; v.subtotal+=add;
+    P(15,`Adds ${it.qty} × ${m(it.price)} = ${m(add)}. Subtotal is now ${m(v.subtotal)}.`,{ch:['subtotal'],detail:d,hint:`subtotal = ${m(v.subtotal)}`});
+  });
+  if(n>1){
+    const rest=cart.slice(1).map(it=>'+'+m(it.price*it.qty)).join(', ');
+    P(15,`The loop does the same for the other ${n-1} item${n>2?'s':''} (${rest}). Rather than stop on every pass, the walk jumps to the end of the loop: subtotal is ${m(v.subtotal)}.`,{tag:'Loop summarised',focus:true,ch:['subtotal','item'],hint:`subtotal = ${m(v.subtotal)}`});
+  }
+  v.discount=0;P(17,'Discount starts at 0.',{ch:['discount'],hint:'discount = 0'});
+  const gold=user.tier==='gold';
+  P(18,gold?'user["tier"] is "gold", so this branch runs: gold members get 10% off.':`user["tier"] is "${user.tier}", not "gold", so the member discount is skipped.`,{tag:gold?'Branch taken':'Branch skipped',hint:gold?'True':'False',skip:gold?[20,21]:[19],path:gold?'Gold 10% off':'No member discount'});
+  if(gold){v.discount=v.subtotal*0.1;P(19,`Discount = 10% of ${m(v.subtotal)} = ${m(v.discount)}.`,{ch:['discount'],hint:`discount = ${m(v.discount)}`});}
+  else{
+    const big=v.subtotal>100;
+    P(20,big?`Subtotal ${m(v.subtotal)} is over 100, so the bulk discount applies.`:`Subtotal ${m(v.subtotal)} is not over 100, so there is no bulk discount either.`,{tag:big?'Branch taken':'Branch skipped',hint:big?'True':'False',skip:big?[]:[21],path:big?'Bulk 5.00 off':''});
+    if(big){v.discount=5;P(21,'Discount is a flat 5.00.',{ch:['discount'],hint:'discount = 5.00'});}
+  }
+  P(23,coupon?`A coupon ("${coupon}") was given, so its value gets worked out.`:'No coupon was given, so this block is skipped.',{tag:coupon?'Branch taken':'Branch skipped',hint:coupon?'True':'False',skip:coupon?[]:[24]});
+  if(coupon){
+    P(24,`Calls coupon_value("${coupon}", ${m(v.subtotal)}). Stepping into it, because the coupon rules live there.`,{tag:'Step into'});
+    const outer=v; fr='coupon_value'; stack=['checkout','coupon_value']; v={code:coupon,subtotal:outer.subtotal};
+    P(4,`Now inside coupon_value with code "${coupon}" and subtotal ${m(v.subtotal)}.`,{tag:'Call',ch:['code','subtotal'],detail:true});
+    let val; const ok=coupon==='SAVE20'&&v.subtotal>=50;
+    P(5,coupon==='SAVE20'?(ok?'The code is SAVE20 and the subtotal is at least 50, so 20% off applies.':`The code is SAVE20, but it needs a subtotal of at least 50 and this one is only ${m(v.subtotal)}. The condition fails.`):`"${coupon}" is not SAVE20, so this rule does not apply.`,{tag:ok?'Branch taken':'Branch skipped',hint:ok?'True':'False',skip:ok?[7,8,9]:[6]});
+    if(ok){val=v.subtotal*0.2;P(6,`Returns 20% of ${m(v.subtotal)} = ${m(val)}.`,{tag:'Return',hint:`return ${m(val)}`,path:'SAVE20 20% off'});}
+    else{
+      const f=coupon==='FLAT10';
+      P(7,f?'The code is FLAT10, a fixed 10.00 off.':`"${coupon}" is not FLAT10 either.`,{tag:f?'Branch taken':'Branch skipped',hint:f?'True':'False',skip:f?[9]:[8]});
+      if(f){val=10;P(8,'Returns 10.00.',{tag:'Return',hint:'return 10',path:'FLAT10 10.00 off'});}
+      else{val=0;P(9,coupon==='SAVE20'?'Returns 0. The coupon is quietly worth nothing because the order is too small, and the shopper is never told why. Worth a message in the UI.':`Returns 0. "${coupon}" matches no known code and nothing reports it. If it is a typo, the shopper silently loses the discount. Worth flagging in review.`,{tag:'Return',hint:'return 0',path:'Coupon worth 0',flag:true});}
+    }
+    v=outer; fr='checkout'; stack=['checkout']; const before=v.discount; v.discount+=val;
+    P(24,`Back in checkout. The coupon adds ${m(val)}, so discount goes from ${m(before)} to ${m(v.discount)}.`,{tag:'Return',ch:['discount'],hint:`discount = ${m(v.discount)}`});
+  }
+  const net=v.subtotal-v.discount, free=net>=75; v.shipping=free?0:7.99;
+  let t=free?`After discount the order is ${m(net)}, at least 75, so shipping is free.`:`After discount the order is ${m(net)}, under 75, so shipping costs 7.99.`;
+  const surprise=!free&&v.subtotal>=75;
+  if(surprise)t+=` Note: the subtotal (${m(v.subtotal)}) was over 75. The discount is what pushed it under the free-shipping line, so the shopper pays more for shipping because they got a discount.`;
+  P(26,t,{tag:'Branch',ch:['shipping'],hint:`shipping = ${m(v.shipping)}`,path:free?'Free shipping':'Shipping 7.99',flag:surprise});
+  v.total=Math.round((v.subtotal-v.discount+v.shipping)*100)/100;
+  P(27,`Total = ${m(v.subtotal)} − ${m(v.discount)} + ${m(v.shipping)} = ${m(v.total)}.`,{ch:['total'],hint:`total = ${m(v.total)}`});
+  P(28,`checkout() returns ${m(v.total)}. That is the end of the walk.`,{tag:'Return',hint:`return ${m(v.total)}`,done:true});
+  S.forEach((s,k)=>s.k=k);
+  return S;
+}
+
+function check(d){
+  if(!d||typeof d!=='object')return 'Top level must be an object with cart, user and coupon.';
+  if(!Array.isArray(d.cart))return '"cart" must be a list of items.';
+  for(const it of d.cart){
+    if(!it||typeof it.name!=='string')return 'Each cart item needs a "name" string.';
+    if(typeof it.price!=='number'||it.price<0)return `"${it.name}" needs a "price" number.`;
+    if(!Number.isInteger(it.qty)||it.qty<0)return `"${it.name}" needs a whole-number "qty".`;
+  }
+  if(!d.user||typeof d.user.tier!=='string'||typeof d.user.id!=='string')return '"user" needs an "id" and a "tier" (try "gold" or "silver").';
+  if(d.coupon!==null&&d.coupon!==undefined&&typeof d.coupon!=='string')return '"coupon" must be a string or null.';
+  return '';
+}
+
+const RE=/("[^"]*")|(#.*)|\b(def|return|if|elif|else|for|in|import|and|not|None|True|False)\b|\b(\d+(?:\.\d+)?)\b|\b(round|coupon_value|checkout)\b/g;
+function hl(s){
+  let o='',last=0;
+  s.replace(RE,(x,st,cm,kw,nu,fn,i)=>{o+=esc(s.slice(last,i));const c=st?'s':cm?'c':kw?'k':nu?'n':'f';o+=`<span class="${c}">${esc(x)}</span>`;last=i+x.length;return x;});
+  return o+esc(s.slice(last));
+}
+
+let all=[],steps=[],i=0,focus=true,timer=null,preset=0;
+
+function view(){steps=all.filter(s=>focus?!s.detail:!s.focus)}
+
+function render(){
+  const s=steps[i],seen=steps.slice(0,i+1);
+  const hints={},skip=new Set(),ran=new Set();
+  seen.forEach(x=>{if(x.hint)hints[x.line]=x.hint;x.skip.forEach(l=>skip.add(l));ran.add(x.line)});
+  $('code').innerHTML=SRC.map((l,k)=>{
+    const n=k+1,c=['ln',n===s.line?'cur':'',ran.has(n)?'ran':'',skip.has(n)?'skip':''].join(' ');
+    return `<div class="${c}"><span class="no">${n}</span><span class="mk"></span><code>${hl(l)||' '}</code>${hints[n]?`<span class="hint">${esc(hints[n])}</span>`:''}</div>`;
+  }).join('');
+  $('fnName').textContent=s.frame+'()';
+  $('ntext').textContent=s.text;
+  $('tags').innerHTML=(s.tag?`<span class="tag">${esc(s.tag)}</span> `:'')+(s.flag?'<span class="tag fl">Worth a look</span>':'');
+  $('count').textContent=`Step ${i+1} of ${steps.length}`;
+  $('tl').innerHTML=steps.map((x,k)=>`<button data-k="${k}" class="${k<i?'done':k===i?'now':''} ${x.flag?'fl':''}" aria-label="Go to step ${k+1}"></button>`).join('');
+  const prev=steps[i-1]&&steps[i-1].frame===s.frame?steps[i-1].vars:null;
+  $('vars').innerHTML=Object.entries(s.vars).map(([k,x])=>{
+    const on=s.ch.includes(k),was=on&&prev&&k in prev&&py(k,prev[k])!==py(k,x)?`<span class="was">${esc(py(k,prev[k]))}</span>`:'';
+    return `<span class="nm">${esc(k)}</span><span class="vl"><span class="${on?'chg':''}">${esc(py(k,x))}</span>${was}</span>`;
+  }).join('');
+  $('stack').innerHTML=[...s.stack].reverse().map((f,k)=>`<li>${esc(f)}()${k===0?` line ${s.line}`:''}</li>`).join('');
+  const paths=all.filter(x=>x.path);
+  $('path').innerHTML=paths.map(x=>`<span class="${x.k<=s.k?'on':''} ${x.flag?'fl':''}">${esc(x.path)}</span>`).join('');
+  const end=all[all.length-1];
+  $('res').innerHTML=s.done?`<small>Returned</small>${esc(m(end.vars.total))}`:'';
+  $('back').disabled=i===0;$('next').disabled=i===steps.length-1;
+  $('play').textContent=timer?'Pause':'Play';
+  document.querySelectorAll('#presets button').forEach((b,k)=>b.classList.toggle('on',k===preset));
+}
+
+function go(n){i=Math.max(0,Math.min(steps.length-1,n));render()}
+function stop(){clearInterval(timer);timer=null}
+function play(){
+  if(timer){stop();render();return}
+  if(i>=steps.length-1)i=0;
+  timer=setInterval(()=>{if(i>=steps.length-1){stop();render();return}go(i+1)},1600);
+  render();
+}
+function load(txt,keep){
+  let d;
+  try{d=JSON.parse(txt)}catch(e){$('err').className='';$('err').textContent='That is not valid JSON yet: '+e.message;return false}
+  const bad=check(d);
+  if(bad){$('err').className='';$('err').textContent=bad;return false}
+  stop();all=trace(d);view();if(!keep)i=0;i=Math.min(i,steps.length-1);
+  $('err').className='ok';$('err').textContent=`Ran with this data: ${steps.length} steps.`;
+  render();return true;
+}
+
+$('presets').innerHTML=PRESETS.map((p,k)=>`<button data-p="${k}">${esc(p.label)}<small>${esc(p.sub)}</small></button>`).join('');
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;preset=+b.dataset.p;$('data').value=JSON.stringify(PRESETS[preset].data,null,2);load($('data').value)});
+let deb;
+$('data').addEventListener('input',()=>{preset=-1;clearTimeout(deb);deb=setTimeout(()=>load($('data').value),350)});
+$('back').addEventListener('click',()=>{stop();go(i-1)});
+$('next').addEventListener('click',()=>{stop();go(i+1)});
+$('reset').addEventListener('click',()=>{stop();go(0)});
+$('play').addEventListener('click',play);
+$('tl').addEventListener('click',e=>{const b=e.target.closest('button');if(b){stop();go(+b.dataset.k)}});
+$('focus').addEventListener('change',e=>{
+  const k=steps[i].k;focus=e.target.checked;view();
+  let j=steps.findIndex(s=>s.k>=k);i=j<0?steps.length-1:j;render();
+});
+document.addEventListener('keydown',e=>{
+  if(/TEXTAREA|INPUT|BUTTON/.test(e.target.tagName)&&e.key===' ')return;
+  if(e.target.tagName==='TEXTAREA')return;
+  if(e.key==='ArrowRight'){stop();go(i+1)}
+  else if(e.key==='ArrowLeft'){stop();go(i-1)}
+  else if(e.key===' '){e.preventDefault();play()}
+});
+
+function start(d){
+  d=d||{};
+  focus=d.focus!==false;$('focus').checked=focus;
+  preset=typeof d.preset==='number'?d.preset:0;
+  $('data').value=d.txt||JSON.stringify(PRESETS[0].data,null,2);
+  if(!load($('data').value)){$('data').value=JSON.stringify(PRESETS[0].data,null,2);preset=0;load($('data').value)}
+  if(d.txt===undefined)i=Math.min(6,steps.length-1);else i=Math.min(d.i|0,steps.length-1);
+  render();
+}
+window.claude?.hot?.snapshot?.(()=>({txt:$('data').value,i,focus,preset}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
