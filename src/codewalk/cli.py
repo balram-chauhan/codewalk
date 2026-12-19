@@ -4,6 +4,7 @@
     codewalk run app/orders.py:place_order --kwargs '{"order_id": 7}' -i
     codewalk replay walk.json
     codewalk serve          # JSON-RPC over stdio, used by editor plugins
+    codewalk mcp            # MCP server for Claude Code, Cursor, Copilot and other agents
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from . import __version__
 from .config import build_config, load_json_arg
 from .engine import TargetError, Walkthrough
 from .model import Boundary, Step
-from .narrator import describe_boundary, make_narrator
+from .narrator import NARRATORS, describe_boundary, make_narrator
 
 _COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
@@ -102,7 +103,11 @@ def cmd_run(ns: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"codewalk: {exc}", file=sys.stderr)
         return 2
-    narrator = make_narrator(ns.narrator, model=ns.model)
+    try:
+        narrator = make_narrator(ns.narrator, model=ns.model, settings=config.narrator)
+    except (ValueError, ImportError) as exc:
+        print(f"codewalk: {exc}", file=sys.stderr)
+        return 2
     walk = Walkthrough(config, narrator)
     steps: list[Step] = []
     interactive = ns.interactive and sys.stdin.isatty()
@@ -148,6 +153,13 @@ def cmd_serve(ns: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mcp(ns: argparse.Namespace) -> int:
+    from .mcp import serve_mcp
+
+    serve_mcp(sys.stdin, sys.stdout)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="codewalk", description="Walk through your code like a debugger, narrated by AI.")
     parser.add_argument("--version", action="version", version=f"codewalk {__version__}")
@@ -167,8 +179,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--record", metavar="FILE", help="call boundaries for real and save their responses")
     run.add_argument("--replay", metavar="FILE", help="answer boundaries from a recording, fully offline")
     run.add_argument("--goal", help="what you want to understand, e.g. 'why is the discount 10%%?'")
-    run.add_argument("--narrator", choices=["auto", "claude", "rules"], default="auto")
-    run.add_argument("--model", help="Claude model for narration (default: claude-opus-5-5)")
+    run.add_argument(
+        "--narrator",
+        choices=[n for n in NARRATORS if n != "client"] + ["claude"],
+        default="auto",
+        help="auto: your configured local/gateway model, else offline rules. anthropic: opt in to the Anthropic API",
+    )
+    run.add_argument("--model", help="model name for the openai or anthropic narrator")
     run.add_argument("--max-steps", type=int)
     run.add_argument("--max-depth", type=int, help="how many calls deep to step into")
     run.add_argument("-i", "--interactive", action="store_true", help="pause after every step")
@@ -181,6 +198,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = sub.add_parser("serve", help="JSON-RPC over stdio for editor plugins")
     serve.set_defaults(func=cmd_serve)
+
+    mcp = sub.add_parser("mcp", help="MCP server over stdio, for agents that narrate with their own model")
+    mcp.set_defaults(func=cmd_mcp)
     return parser
 
 

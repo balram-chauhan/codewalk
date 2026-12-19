@@ -17,6 +17,12 @@ plugin for any IDE only has to start ``codewalk serve`` and send these:
   without it the narrator's choice is used) -> ``{"step": Step}``. A step with
   ``kind == "done"`` ends the walkthrough.
 
+  With ``"narrator": "client"`` Codewalk calls no model: each step has a
+  ``narration_request`` (``system``, ``prompt``, JSON ``schema``). Answer it with your
+  own model and send the answer back on the next call as
+  ``{"sessionId", "narration", "risk", "action"}``; it joins the history that later
+  prompts see, and its action is the next move.
+
 ``walkthrough/stop`` params ``{"sessionId": "1"}`` -> ``{}``
 
 ``shutdown`` -> ``{}``
@@ -68,7 +74,7 @@ class Server:
             max_depth=params.get("maxDepth"),
             python=params.get("python"),
         )
-        narrator = make_narrator(params.get("narrator", "auto"), model=params.get("model"))
+        narrator = make_narrator(params.get("narrator", "auto"), model=params.get("model"), settings=config.narrator)
         session_id = str(next(self._ids))
         self.sessions[session_id] = _Session(Walkthrough(config, narrator))
         return {"sessionId": session_id, "narrator": type(narrator).__name__}
@@ -81,7 +87,9 @@ class Server:
 
     def next(self, params: dict[str, Any]) -> dict[str, Any]:
         session = self._session(params)
-        if session.started and params.get("action"):
+        if session.started and params.get("narration"):
+            session.walk.annotate(params["narration"], params.get("risk", ""), params.get("action"))
+        elif session.started and params.get("action"):
             session.walk.override(params["action"])
         session.started = True
         try:

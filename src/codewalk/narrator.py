@@ -1,9 +1,15 @@
 """Narrators explain each step and choose the next move.
 
-``RuleNarrator`` works offline with no API key: it describes what changed and
-which way a branch went. ``ClaudeNarrator`` asks Claude to explain the step in
-plain words, decide whether a call is worth stepping into, and flag risks at
-side-effect boundaries (a publish before a commit, a call with no timeout).
+Codewalk is built so that your code never has to leave your sandbox:
+
+- ``RuleNarrator``: offline, deterministic, no model at all.
+- ``ClientNarrator``: Codewalk calls no model. Each step carries a ready-made
+  prompt, and the caller answers it with the model it already has: the IDE's
+  model (VS Code Language Model API, e.g. Copilot), or the agent driving
+  Codewalk over MCP (Claude Code, Cursor, Copilot agent mode).
+- ``OpenAICompatibleNarrator``: any OpenAI-compatible endpoint you control, such
+  as your organization's LLM gateway or a local model (Ollama, LM Studio, vLLM).
+- ``ClaudeNarrator``: the Anthropic API directly. Opt-in only.
 """
 
 from __future__ import annotations
@@ -25,6 +31,8 @@ class Decision:
     narration: str
     action: str = "step_in"
     risk: str = ""
+    # Set by ClientNarrator: the prompt for the caller's own model to answer.
+    request: dict[str, Any] | None = None
 
 
 @dataclass
@@ -132,7 +140,9 @@ Choose "action" for the next move:
 
 Set "risk" to one short sentence only when you see a real hazard visible in this run, such as \
 a side effect before a commit, a missing timeout, unvalidated input reaching a boundary, or \
-money computed with floats. Otherwise set it to an empty string."""
+money computed with floats. Otherwise set it to an empty string.
+
+Reply with only a JSON object: {"narration": "...", "action": "step_in" | "step_over" | "step_out", "risk": "..."}"""
 
 OUTPUT_SCHEMA = {
     "type": "object",
@@ -146,86 +156,187 @@ OUTPUT_SCHEMA = {
 }
 
 
-class ClaudeNarrator(Narrator):
-    """Narration and step decisions from Claude, with the rule narrator as a safety net."""
+def build_prompt(ctx: NarrationContext) -> str:
+    """The user message every model-backed narrator sends. Facts only, no secrets added."""
+    step = ctx.step
+    facts: dict[str, Any] = {
+        "function": step.function,
+        "call_stack": step.stack,
+        "depth_below_target": step.depth,
+        "max_depth": ctx.max_depth,
+        "line_about_to_run": step.line,
+        "code": step.code.strip(),
+        "previous_line_in_this_function": ctx.previous_line,
+        "previous_code": (ctx.previous_code or "").strip() or None,
+        "locals": step.locals,
+        "changed": [c.__dict__ for c in step.changes] if ctx.previous_line is not None else "just entered",
+        "returned_from_calls": step.returned,
+        "boundary_calls": step.boundary_calls,
+        "program_output": step.output[-500:],
+    }
+    if step.kind == "exception":
+        facts["exception"] = step.exception
+    recent = [f"{s.function}:{s.line} {s.narration}" for s in ctx.history[-6:]]
+    parts = []
+    if ctx.goal:
+        parts.append(f"The developer's goal for this walkthrough: {ctx.goal}")
+    if recent:
+        parts.append("What you said at the last few pauses:\n" + "\n".join(recent))
+    parts.append(f"Source (>> marks the line about to run):\n{ctx.source}")
+    parts.append("Facts at this pause:\n" + json.dumps(facts, indent=1, default=str))
+    return "\n\n".join(parts)
+
+
+def parse_decision(text: str, ctx: NarrationContext) -> Decision | None:
+    """Read a model's JSON answer. Tolerates code fences and prose around the object."""
+    text = text.strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        data = json.loads(text[start : end + 1])
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not str(data.get("narration", "")).strip():
+        return None
+    action = data.get("action") if data.get("action") in ACTIONS else "step_over"
+    if ctx.step.depth >= ctx.max_depth and action == "step_in":
+        action = "step_over"
+    return Decision(str(data["narration"]).strip(), action, str(data.get("risk") or "").strip())
+
+
+class ModelNarrator(Narrator):
+    """Shared shape: ask a model, fall back to the rules on any failure."""
+
+    label = "model"
+
+    def __init__(self) -> None:
+        self.fallback = RuleNarrator()
+
+    def complete(self, system: str, prompt: str) -> str:  # pragma: no cover - interface
+        raise NotImplementedError
+
+    def narrate(self, ctx: NarrationContext) -> Decision:
+        try:
+            text = self.complete(SYSTEM_PROMPT, build_prompt(ctx))
+        except Exception as exc:  # noqa: BLE001 - narration must never break the walkthrough
+            decision = self.fallback.narrate(ctx)
+            decision.narration += f" ({self.label} narration unavailable: {type(exc).__name__})"
+            return decision
+        return parse_decision(text, ctx) or self.fallback.narrate(ctx)
+
+
+class ClientNarrator(Narrator):
+    """Calls no model. Hands the prompt to the caller, who answers it with its own model.
+
+    The rule narration is filled in as a placeholder, so a caller with no model
+    still has something to show.
+    """
+
+    def __init__(self) -> None:
+        self.rules = RuleNarrator()
+
+    def narrate(self, ctx: NarrationContext) -> Decision:
+        decision = self.rules.narrate(ctx)
+        decision.request = {"system": SYSTEM_PROMPT, "prompt": build_prompt(ctx), "schema": OUTPUT_SCHEMA}
+        return decision
+
+
+class OpenAICompatibleNarrator(ModelNarrator):
+    """Any ``/chat/completions`` endpoint: an org gateway, Ollama, LM Studio, vLLM, Azure OpenAI.
+
+    Uses only the standard library, so no extra dependency and nothing is sent
+    anywhere except ``base_url``.
+    """
+
+    label = "local model"
+
+    def __init__(self, base_url: str, model: str, api_key: str | None = None, timeout: float = 60.0):
+        super().__init__()
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def complete(self, system: str, prompt: str) -> str:
+        import urllib.request
+
+        body = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"},
+            "temperature": 0.2,
+        }
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(
+            f"{self.base_url}/chat/completions", data=json.dumps(body).encode(), headers=headers, method="POST"
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            data = json.load(resp)
+        return data["choices"][0]["message"]["content"] or ""
+
+
+class ClaudeNarrator(ModelNarrator):
+    """The Anthropic API directly. Opt-in: ``--narrator anthropic``. Sends code to Anthropic."""
+
+    label = "Claude"
 
     def __init__(self, model: str | None = None, effort: str = "low", client: Any = None):
+        super().__init__()
         self.model = model or os.environ.get("CODEWALK_MODEL", "claude-opus-5-5")
         self.effort = effort
-        self.fallback = RuleNarrator()
         if client is None:
-            import anthropic  # optional dependency: pip install codewalk[ai]
+            import anthropic  # optional dependency: pip install codewalk[anthropic]
 
             client = anthropic.Anthropic()
         self.client = client
 
-    def _prompt(self, ctx: NarrationContext) -> str:
-        step = ctx.step
-        facts: dict[str, Any] = {
-            "function": step.function,
-            "call_stack": step.stack,
-            "depth_below_target": step.depth,
-            "max_depth": ctx.max_depth,
-            "line_about_to_run": step.line,
-            "code": step.code.strip(),
-            "previous_line_in_this_function": ctx.previous_line,
-            "previous_code": (ctx.previous_code or "").strip() or None,
-            "locals": step.locals,
-            "changed": [c.__dict__ for c in step.changes] if ctx.previous_line is not None else "just entered",
-            "returned_from_calls": step.returned,
-            "boundary_calls": step.boundary_calls,
-            "program_output": step.output[-500:],
-        }
-        if step.kind == "exception":
-            facts["exception"] = step.exception
-        recent = [f"{s.function}:{s.line} {s.narration}" for s in ctx.history[-6:]]
-        parts = []
-        if ctx.goal:
-            parts.append(f"The developer's goal for this walkthrough: {ctx.goal}")
-        if recent:
-            parts.append("What you said at the last few pauses:\n" + "\n".join(recent))
-        parts.append(f"Source (>> marks the line about to run):\n{ctx.source}")
-        parts.append("Facts at this pause:\n" + json.dumps(facts, indent=1, default=str))
-        return "\n\n".join(parts)
-
-    def narrate(self, ctx: NarrationContext) -> Decision:
-        try:
-            response = self.client.beta.messages.create(
-                model=self.model,
-                max_tokens=2000,
-                system=SYSTEM_PROMPT,
-                messages=[{"role": "user", "content": self._prompt(ctx)}],
-                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-            )
-        except Exception as exc:  # noqa: BLE001 - narration must never break the walkthrough
-            decision = self.fallback.narrate(ctx)
-            decision.narration += f" (AI narration unavailable: {type(exc).__name__})"
-            return decision
+    def complete(self, system: str, prompt: str) -> str:
+        response = self.client.beta.messages.create(
+            model=self.model,
+            max_tokens=2000,
+            system=system,
+            messages=[{"role": "user", "content": prompt}],
+            output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
         if response.stop_reason != "end_turn":
-            return self.fallback.narrate(ctx)
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        try:
-            data = json.loads(text)
-        except ValueError:
-            return self.fallback.narrate(ctx)
-        action = data.get("action") if data.get("action") in ACTIONS else "step_over"
-        if ctx.step.depth >= ctx.max_depth and action == "step_in":
-            action = "step_over"
-        return Decision(data.get("narration", ""), action, data.get("risk", ""))
+            return ""
+        return next((b.text for b in response.content if b.type == "text"), "")
 
 
-def make_narrator(kind: str = "auto", model: str | None = None) -> Narrator:
-    """``auto`` uses Claude when the anthropic SDK and credentials are present."""
+NARRATORS = ("auto", "rules", "client", "openai", "anthropic")
+
+
+def make_narrator(kind: str = "auto", model: str | None = None, settings: dict[str, Any] | None = None) -> Narrator:
+    """Pick a narrator. Nothing leaves the machine unless you configure where it goes.
+
+    ``auto``: an OpenAI-compatible endpoint when one is configured (``base_url`` in the
+    ``narrator`` section of codewalk.json, or ``CODEWALK_LLM_BASE_URL``), otherwise rules.
+    It never picks a hosted provider on its own.
+    """
+    settings = dict(settings or {})
+    kind = {"claude": "anthropic", "openai-compatible": "openai", "local": "openai"}.get(kind, kind)
+    if kind == "auto":
+        kind = settings.get("provider") or ("openai" if (settings.get("base_url") or os.environ.get("CODEWALK_LLM_BASE_URL")) else "rules")
+        kind = {"claude": "anthropic", "openai-compatible": "openai", "local": "openai"}.get(kind, kind)
     if kind == "rules":
         return RuleNarrator()
-    if kind == "claude":
-        return ClaudeNarrator(model=model)
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return RuleNarrator()
-    has_creds = any(os.environ.get(v) for v in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"))
-    has_creds = has_creds or os.path.isdir(os.path.expanduser("~/.config/anthropic"))
-    return ClaudeNarrator(model=model) if has_creds else RuleNarrator()
+    if kind == "client":
+        return ClientNarrator()
+    if kind == "openai":
+        base_url = settings.get("base_url") or os.environ.get("CODEWALK_LLM_BASE_URL")
+        llm_model = model or settings.get("model") or os.environ.get("CODEWALK_LLM_MODEL")
+        if not base_url or not llm_model:
+            raise ValueError(
+                "the openai narrator needs a base_url and a model: set them in the \"narrator\" section of "
+                "codewalk.json or as CODEWALK_LLM_BASE_URL and CODEWALK_LLM_MODEL"
+            )
+        key_env = settings.get("api_key_env", "CODEWALK_LLM_API_KEY")
+        return OpenAICompatibleNarrator(base_url, llm_model, os.environ.get(key_env), float(settings.get("timeout", 60)))
+    if kind == "anthropic":
+        return ClaudeNarrator(model=model or settings.get("model"))
+    raise ValueError(f"unknown narrator '{kind}', expected one of {', '.join(NARRATORS)}")

@@ -49,6 +49,7 @@ class WalkConfig:
     max_steps: int = 300
     max_depth: int = 4
     python_path: list[str] | None = None
+    narrator: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -78,6 +79,9 @@ class Step:
     risk: str = ""
     action: str | None = None
     result: dict[str, Any] | None = None
+    source: str = ""
+    # With the "client" narrator: {"system", "prompt", "schema"} for the caller's own model.
+    narration_request: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -24,6 +24,8 @@ export interface Step {
   risk: string;
   action: string | null;
   result: { ok: boolean; value?: unknown; repr?: string; error?: string } | null;
+  source?: string;
+  narration_request?: { system: string; prompt: string; schema: unknown } | null;
 }
 
 export type Action = "step_in" | "step_over" | "step_out";

@@ -67,7 +67,7 @@ def test_claude_narrator_caps_depth_and_falls_back():
 
     broken = ClaudeNarrator(client=fake_client(FakeMessages(error=ConnectionError("offline"))))
     d = broken.narrate(ctx())
-    assert "AI narration unavailable" in d.narration
+    assert "Claude narration unavailable" in d.narration
 
     refused = ClaudeNarrator(client=fake_client(FakeMessages({"narration": "x", "action": "step_in", "risk": ""}, stop_reason="refusal")))
     assert "AI narration" not in refused.narrate(ctx()).narration

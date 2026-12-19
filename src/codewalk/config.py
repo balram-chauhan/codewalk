@@ -127,4 +127,5 @@ def build_config(
         max_steps=max_steps or int(file_cfg.get("max_steps", 300)),
         max_depth=max_depth or int(file_cfg.get("max_depth", 4)),
         python_path=python_path,
+        narrator=dict(file_cfg.get("narrator") or {}),
     )

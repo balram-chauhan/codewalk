@@ -11,6 +11,11 @@ explore. Change the input and the walk changes with it.
 It is free and open source (MIT), for anyone who has to understand code they didn't
 write: onboarding, code review, debugging a production payload, or learning a codebase.
 
+**Your code stays in your sandbox.** Codewalk ships no AI service of its own. It explains code
+with the model you already have: the one in your IDE (such as GitHub Copilot), the agent you
+already use (Claude Code, Cursor, Copilot agent mode, over MCP), or your company's LLM gateway or a
+local model. With none of those, it narrates offline. Calling a hosted API directly is opt-in.
+
 ![Codewalk mockup: input data on the left, highlighted code in the middle, variables and call stack on the right, narration below](docs/images/mockup.png)
 
 *The interactive mockup that shaped the design. Open [`docs/mockup/index.html`](docs/mockup/index.html)
@@ -19,7 +24,7 @@ in a browser to try it. It is scripted in the page; the real engine is what this
 ## Quick start
 
 ```bash
-pip install "codewalk[ai] @ git+https://github.com/balram-chauhan/codewalk"
+pip install "codewalk @ git+https://github.com/balram-chauhan/codewalk"
 git clone https://github.com/balram-chauhan/codewalk && cd codewalk/examples
 codewalk run shop.checkout:checkout --input cart_vip.json
 ```
@@ -40,9 +45,69 @@ codewalk run shop.checkout:checkout --input cart_vip.json
 ■ Done: returned {'status': 'ok', 'amount': 4763, 'charge_id': 'ch_123'}
 ```
 
-That output is from the offline narrator. With Claude credentials the narration explains the
-business logic in plain words, decides which calls are worth stepping into, and flags risks.
-To turn it on, sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`).
+That output is from the offline narrator. With a model connected (see below) the narration
+explains the business logic in plain words, decides which calls are worth stepping into, and
+flags risks such as a publish before a commit or a call with no timeout.
+
+## Your code stays in your sandbox
+
+Codewalk runs your code locally under a debugger. The only thing that ever reads it is the model
+you choose, and the default choices are models you already trust:
+
+| Where you use it | Who explains the code | What Codewalk sends, and where |
+|---|---|---|
+| **VS Code** (default) | The model already in VS Code, such as GitHub Copilot, via the VS Code Language Model API | Nothing itself. VS Code routes the request exactly as it does for your other chats. |
+| **An AI agent** (Claude Code, Cursor, Copilot agent mode, Windsurf) | The agent's own model, driving Codewalk as an MCP server | Nothing itself. Codewalk returns steps to the agent; the agent narrates. |
+| **Company gateway or local model** (Ollama, LM Studio, vLLM, an internal OpenAI-compatible gateway) | That model | Each step's facts go to the `base_url` you configure, and nowhere else. |
+| **Nothing configured** | The offline rule narrator | Nothing. |
+| **Anthropic API** (opt-in only) | Claude | Each step's facts go to Anthropic. Only with `--narrator anthropic`. |
+
+"Each step's facts" means the current line, about 25 lines of source around it, the local
+variables and the intercepted boundary calls for that step.
+
+### Use it from an AI agent (MCP)
+
+`codewalk mcp` is an MCP server with three tools: `codewalk_start`, `codewalk_next` and
+`codewalk_stop`. Your agent runs the walkthrough and narrates it with its own model. Then ask
+something like *"walk me through `shop.checkout:checkout` with a VIP cart and a declined payment"*.
+
+```bash
+# Claude Code
+claude mcp add codewalk -- codewalk mcp
+```
+
+```jsonc
+// Cursor: .cursor/mcp.json
+{ "mcpServers": { "codewalk": { "command": "codewalk", "args": ["mcp"] } } }
+
+// VS Code (Copilot agent mode): .vscode/mcp.json
+{ "servers": { "codewalk": { "type": "stdio", "command": "codewalk", "args": ["mcp"] } } }
+```
+
+### Use your company gateway or a local model
+
+Any OpenAI-compatible `/chat/completions` endpoint works. Codewalk uses only the Python standard
+library to call it. Add a `narrator` section to `codewalk.json`:
+
+```json
+{
+  "narrator": {
+    "base_url": "http://localhost:11434/v1",
+    "model": "llama3.1",
+    "api_key_env": "CODEWALK_LLM_API_KEY"
+  }
+}
+```
+
+Or set `CODEWALK_LLM_BASE_URL`, `CODEWALK_LLM_MODEL` and, if your gateway needs one,
+`CODEWALK_LLM_API_KEY`. The default `--narrator auto` picks this up when it's configured and
+otherwise stays offline. It never picks a hosted provider on its own.
+
+### Opt in to the Anthropic API
+
+`pip install "codewalk[anthropic] @ git+https://github.com/balram-chauhan/codewalk"`, sign in
+with `ant auth login` (or set `ANTHROPIC_API_KEY`), and run with `--narrator anthropic`. The
+default model is `claude-opus-5-5`; change it with `--model` or `CODEWALK_MODEL`.
 
 ## What you can do
 
@@ -95,8 +160,8 @@ A boundary is patched where it is looked up, like `unittest.mock.patch`: if your
 ```
 ┌──────────────┐  JSON-RPC (stdio)  ┌─────────────────────────────────┐   DAP   ┌──────────┐
 │ VS Code      │ ─────────────────▶ │ codewalk engine (Python)        │ ──────▶ │ debugpy  │──▶ your code
-│ CLI          │ ◀───────────────── │  step loop · boundaries · diff  │ ◀────── │ adapter  │
-│ (any editor) │    narrated steps  │  narrator: Claude or rules      │         └──────────┘
+│ CLI · agents │ ◀───────────────── │  step loop · boundaries · diff  │ ◀────── │ adapter  │
+│ (MCP)        │    narrated steps  │  narrator: yours, or offline    │         └──────────┘
 └──────────────┘                    └─────────────────────────────────┘
 ```
 
@@ -105,11 +170,12 @@ A boundary is patched where it is looked up, like `unittest.mock.patch`: if your
   real. Supporting another language means plugging in its adapter (js-debug, java-debug, delve).
 - **Only your code.** Library and framework frames are skipped (`justMyCode`), and the
   narrator can step over plumbing or out of uninteresting functions.
-- **AI narrator.** At each pause Claude gets the line, the surrounding source, the variables, what
-  changed, return values and boundary calls, and returns a short explanation, the next move
-  (step in, over or out) and any risk it sees. The default model is `claude-opus-5-5`; change it
-  with `--model` or `CODEWALK_MODEL`. Without credentials, or if a request fails, the offline
-  rule narrator takes over, so a walkthrough never breaks.
+- **Bring your own model.** At each pause the narrator model gets the line, the surrounding
+  source, the variables, what changed, return values and boundary calls, and returns a short
+  explanation, the next move (step in, over or out) and any risk it sees. With the `client`
+  narrator the engine calls no model at all and hands that prompt to the editor or agent. If a
+  model is missing or a request fails, the offline rule narrator takes over, so a walkthrough
+  never breaks.
 - **Editor-agnostic core.** All logic lives in the engine. Editor plugins only start
   `codewalk serve`, send `walkthrough/start` and `walkthrough/next`, highlight the line and show the
   narration. The protocol is documented in [`src/codewalk/server.py`](src/codewalk/server.py).
@@ -118,7 +184,7 @@ A boundary is patched where it is looked up, like `unittest.mock.patch`: if your
 
 The extension in [`vscode/`](vscode/README.md) adds a **▶ Walk through** link above every Python
 function. Pick an input (a JSON file, typed JSON, or the last one you used), and a panel opens
-beside your code with the narration, the variables that changed, the boundary calls and
+beside your code with the narration (by your IDE's own model), the variables that changed, the boundary calls and
 **Next / Step in / Step over / Step out / Auto-play** buttons, while the current line is
 highlighted in the editor.
 
