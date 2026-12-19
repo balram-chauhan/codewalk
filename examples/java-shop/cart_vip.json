@@ -1,0 +1,6 @@
+{
+  "args": [
+    {"items": [{"sku": "mug", "priceCents": 1200, "qty": 2}, {"sku": "tee", "priceCents": 2500, "qty": 1}], "coupon": "WELCOME5"},
+    {"id": "u_42", "tier": "vip"}
+  ]
+}

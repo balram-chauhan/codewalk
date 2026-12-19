@@ -11,6 +11,11 @@ plugin for any IDE only has to start ``codewalk serve`` and send these:
      "config": "/repo/codewalk.json", "goal": "...", "narrator": "auto",
      "stubs": [{"target": "...", "response": ...}], "python": "/repo/.venv/bin/python"}
 
+  Java and Kotlin: ``"target": "com.acme.Checkout#checkout"`` and optionally
+  ``"language": "java"``, ``"classpath": [...]``, ``"sourcePaths": [...]`` and
+  ``"java": "/path/to/bin/java"``. IDE plugins pass the module's classpath so no
+  build tool has to run.
+
   -> ``{"sessionId": "1"}``
 
 ``walkthrough/next`` params ``{"sessionId": "1", "action": "step_over"}`` (action optional;
@@ -73,6 +78,10 @@ class Server:
             max_steps=params.get("maxSteps"),
             max_depth=params.get("maxDepth"),
             python=params.get("python"),
+            language=params.get("language"),
+            classpath=params.get("classpath"),
+            source_paths=params.get("sourcePaths"),
+            java=params.get("java"),
         )
         narrator = make_narrator(params.get("narrator", "auto"), model=params.get("model"), settings=config.narrator)
         session_id = str(next(self._ids))

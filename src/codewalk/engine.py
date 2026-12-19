@@ -7,7 +7,10 @@ program printed. A narrator explains the step and picks the next move: step
 into a call, step over it, or step out of the current function.
 
 The engine knows nothing about IDEs. The CLI, the JSON-RPC server (used by the
-VS Code extension) and saved recordings all consume the same ``Step`` objects.
+VS Code and IntelliJ plugins) and saved recordings all consume the same ``Step``
+objects. It knows little about languages either: a ``Backend`` says which debug
+adapter to start and how to enter the target (debugpy for Python, Codewalk's own
+JDI adapter for Java and Kotlin); everything after that is plain DAP.
 """
 
 from __future__ import annotations
@@ -86,6 +89,129 @@ def resolve_target(target: str, cwd: str, python_path: list[str] | None = None) 
     raise TargetError(f"could not find '{left}' from {cwd}")
 
 
+class Backend:
+    """What differs between languages. Everything else is plain DAP."""
+
+    adapter_id = ""
+    exception_filters: list[str] = []
+
+    def spec(self) -> dict[str, Any]:
+        return {}
+
+    def adapter_command(self) -> list[str]:
+        raise NotImplementedError
+
+    def launch_arguments(self, spec_path: str) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def set_entry(self, client: DAPClient, enabled: bool) -> None:
+        raise NotImplementedError
+
+    def keep_frame(self, frame: dict[str, Any]) -> bool:
+        return True
+
+
+class PythonBackend(Backend):
+    adapter_id = "debugpy"
+    exception_filters = ["uncaught", "userUnhandled"]
+
+    def __init__(self, config: WalkConfig, cwd: str):
+        self.config = config
+        self.cwd = cwd
+        self.bp_file, self.bp_line = resolve_target(config.target, cwd, config.python_path)
+
+    def spec(self) -> dict[str, Any]:
+        return {"python_path": self.config.python_path or [self.cwd]}
+
+    def adapter_command(self) -> list[str]:
+        return [sys.executable, "-m", "debugpy.adapter"]
+
+    def launch_arguments(self, spec_path: str) -> dict[str, Any]:
+        return {
+            "name": "codewalk",
+            "type": "python",
+            "request": "launch",
+            "program": RUNNER,
+            "args": [spec_path],
+            "cwd": self.cwd,
+            "python": [self.config.python or sys.executable],
+            "console": "internalConsole",
+            "redirectOutput": True,
+            "justMyCode": True,
+            "showReturnValue": True,
+            "rules": [{"path": RUNNER, "include": False}],
+            "variablePresentation": {"special": "hide", "function": "hide", "class": "hide", "protected": "inline"},
+        }
+
+    def set_entry(self, client: DAPClient, enabled: bool) -> None:
+        points = [{"line": self.bp_line}] if enabled else []
+        client.request("setBreakpoints", {"source": {"path": self.bp_file}, "breakpoints": points})
+
+    def keep_frame(self, frame: dict[str, Any]) -> bool:
+        return (frame.get("source") or {}).get("path") != RUNNER
+
+
+class JavaBackend(Backend):
+    """Java, Kotlin and other JVM code, through Codewalk's JDI debug adapter."""
+
+    adapter_id = "codewalk-java"
+    exception_filters = ["uncaught"]
+
+    def __init__(self, config: WalkConfig, cwd: str):
+        from . import java
+
+        self.config = config
+        self.cwd = cwd
+        jvm = config.jvm or {}
+        try:
+            self.target = java.normalize_target(config.target, cwd)
+            self.java = java.find_java(jvm.get("java"))
+            self.adapter_java = os.environ.get("CODEWALK_ADAPTER_JAVA") or self.java
+            self.classes = java.ensure_compiled(self.adapter_java)
+        except java.JavaSetupError as exc:
+            raise TargetError(str(exc)) from exc
+        classpath = jvm.get("classpath")
+        if not classpath:
+            classpath = java.default_class_dirs(cwd)
+            if not classpath:
+                raise TargetError(
+                    f"no compiled classes found under {cwd}. Build the project first (mvn compile or gradle classes), "
+                    "or set \"classpath\" in codewalk.json"
+                )
+            classpath += java.dependency_classpath(cwd, log=lambda m: print(m, file=sys.stderr))
+        self.classpath = list(classpath) + [self.classes]
+        self.source_paths = jvm.get("source_paths") or java.default_source_paths(cwd)
+
+    def spec(self) -> dict[str, Any]:
+        jvm = self.config.jvm or {}
+        return {
+            "target": self.target,
+            "java": self.java,
+            "classpath": self.classpath,
+            "source_paths": self.source_paths,
+            "vm_args": jvm.get("vm_args") or [],
+            "step_filters": jvm.get("step_filters") or [],
+        }
+
+    def adapter_command(self) -> list[str]:
+        return [self.adapter_java, "-cp", self.classes, "dev.codewalk.adapter.JavaDebugAdapter"]
+
+    def launch_arguments(self, spec_path: str) -> dict[str, Any]:
+        return {"name": "codewalk", "type": "java", "request": "launch", "spec": spec_path}
+
+    def set_entry(self, client: DAPClient, enabled: bool) -> None:
+        points = [{"name": self.target}] if enabled else []
+        client.request("setFunctionBreakpoints", {"breakpoints": points})
+
+    def keep_frame(self, frame: dict[str, Any]) -> bool:
+        # JDK, library and Codewalk frames come without a source path.
+        return bool((frame.get("source") or {}).get("path"))
+
+
+def make_backend(config: WalkConfig, cwd: str) -> Backend:
+    return JavaBackend(config, cwd) if config.language == "java" else PythonBackend(config, cwd)
+
+
 class Walkthrough:
     """One narrated run of one function with one input."""
 
@@ -126,7 +252,7 @@ class Walkthrough:
     def run(self) -> Iterator[Step]:
         cfg = self.config
         cwd = os.path.abspath(cfg.cwd)
-        bp_file, bp_line = resolve_target(cfg.target, cwd, cfg.python_path)
+        backend = make_backend(cfg, cwd)
         with tempfile.TemporaryDirectory(prefix="codewalk-") as tmp:
             boundary_log = os.path.join(tmp, "boundaries.jsonl")
             result_path = os.path.join(tmp, "result.json")
@@ -137,15 +263,15 @@ class Walkthrough:
                 "args": cfg.args,
                 "kwargs": cfg.kwargs,
                 "cwd": cwd,
-                "python_path": cfg.python_path or [cwd],
                 "boundaries": [b.to_spec() for b in cfg.boundaries],
                 "boundary_log": boundary_log,
                 "result_path": result_path,
                 "replay": os.path.abspath(cfg.replay) if cfg.replay else None,
                 "record_to": os.path.abspath(cfg.record_to) if cfg.record_to else None,
             }
+            spec.update(backend.spec())
             Path(spec_path).write_text(json.dumps(spec), encoding="utf-8")
-            yield from self._drive(spec_path, bp_file, bp_line, boundary_log, result_path, cwd)
+            yield from self._drive(backend, spec_path, boundary_log, result_path, cwd)
 
     # -- internals ---------------------------------------------------------
 
@@ -204,11 +330,9 @@ class Walkthrough:
         calls = [json.loads(line) for line in data.splitlines() if line.strip()]
         return calls, new_offset
 
-    def _drive(
-        self, spec_path: str, bp_file: str, bp_line: int, boundary_log: str, result_path: str, cwd: str
-    ) -> Iterator[Step]:
+    def _drive(self, backend: Backend, spec_path: str, boundary_log: str, result_path: str, cwd: str) -> Iterator[Step]:
         cfg = self.config
-        client = DAPClient([sys.executable, "-m", "debugpy.adapter"], cwd=cwd)
+        client = DAPClient(backend.adapter_command(), cwd=cwd)
         self._client = client
         try:
             client.request(
@@ -216,34 +340,17 @@ class Walkthrough:
                 {
                     "clientID": "codewalk",
                     "clientName": "Codewalk",
-                    "adapterID": "debugpy",
+                    "adapterID": backend.adapter_id,
                     "linesStartAt1": True,
                     "columnsStartAt1": True,
                     "pathFormat": "path",
                     "supportsVariableType": True,
                 },
             )
-            launch = client.send(
-                "launch",
-                {
-                    "name": "codewalk",
-                    "type": "python",
-                    "request": "launch",
-                    "program": RUNNER,
-                    "args": [spec_path],
-                    "cwd": cwd,
-                    "python": [cfg.python or sys.executable],
-                    "console": "internalConsole",
-                    "redirectOutput": True,
-                    "justMyCode": True,
-                    "showReturnValue": True,
-                    "rules": [{"path": RUNNER, "include": False}],
-                    "variablePresentation": {"special": "hide", "function": "hide", "class": "hide", "protected": "inline"},
-                },
-            )
-            client.wait_event({"initialized"}, on_other=self._on_event)
-            client.request("setBreakpoints", {"source": {"path": bp_file}, "breakpoints": [{"line": bp_line}]})
-            client.request("setExceptionBreakpoints", {"filters": ["uncaught", "userUnhandled"]})
+            launch = client.send("launch", backend.launch_arguments(spec_path))
+            client.wait_event({"initialized"}, on_other=self._on_event, timeout=60)
+            backend.set_entry(client, True)
+            client.request("setExceptionBreakpoints", {"filters": backend.exception_filters})
             client.request("configurationDone")
             client.wait(launch, "launch")
 
@@ -263,10 +370,10 @@ class Walkthrough:
                 thread_id = body.get("threadId")
                 if base_depth is None:
                     # Only the first entry is a breakpoint; recursion is stepped naturally.
-                    client.request("setBreakpoints", {"source": {"path": bp_file}, "breakpoints": []})
+                    backend.set_entry(client, False)
 
                 frames = client.request("stackTrace", {"threadId": thread_id}).get("stackFrames", [])
-                frames = [f for f in frames if (f.get("source") or {}).get("path") != RUNNER]
+                frames = [f for f in frames if backend.keep_frame(f)]
                 if not frames:
                     client.request("continue", {"threadId": thread_id})
                     continue

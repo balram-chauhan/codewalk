@@ -1,7 +1,7 @@
 import { strict as assert } from "assert";
 import { test } from "node:test";
 import { parseNarration } from "../narration";
-import { functionAt, listFunctions } from "../targets";
+import { functionAt, jvmMethodAt, listFunctions, listJvmMethods } from "../targets";
 
 test("parses a fenced JSON answer", () => {
   const n = parseNarration('```json\n{"narration": "VIPs get 10% off.", "action": "step_in", "risk": ""}\n```', { depth: 0 });
@@ -21,4 +21,23 @@ test("finds functions and the one around the cursor", () => {
   assert.equal(functionAt(src, 3)?.qualname, "Cart.total");
   assert.equal(functionAt(src, 7)?.qualname, "top");
   assert.equal(functionAt(["x = 1", "def f():", "    pass"], 0), undefined);
+});
+
+test("finds Java and Kotlin methods", () => {
+  const java = [
+    "public class CheckoutService {",
+    "    public CheckoutService(PaymentGateway p) {",
+    "    static long lineTotal(Item item) {",
+    "        return item.priceCents() * item.qty();",
+    "    }",
+    "    public Map<String, List<Item>> group(List<Item> items) {",
+    "        if (items.isEmpty()) {",
+    "        for (Item i : items) {",
+    "    @Override",
+    "    public String toString() {",
+  ];
+  assert.deepEqual(listJvmMethods(java, false).map((m) => m.qualname), ["lineTotal", "group", "toString"]);
+  assert.equal(jvmMethodAt(java, 3, false)?.qualname, "lineTotal");
+  const kotlin = ["class Cart {", "    fun total(): Long {", "    private suspend fun <T> load(id: String): T {", "}", "fun Cart.tax() = 1"];
+  assert.deepEqual(listJvmMethods(kotlin, true).map((m) => m.qualname), ["total", "load", "tax"]);
 });

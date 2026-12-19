@@ -1,0 +1,9 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="dev.codewalk">
+        <targetProvider implementation="dev.codewalk.intellij.jvm.JvmTargetProvider" order="first"/>
+    </extensions>
+    <extensions defaultExtensionNs="com.intellij">
+        <runLineMarkerContributor language="JAVA" implementationClass="dev.codewalk.intellij.jvm.JvmLineMarker"/>
+        <runLineMarkerContributor language="kotlin" implementationClass="dev.codewalk.intellij.jvm.JvmLineMarker"/>
+    </extensions>
+</idea-plugin>

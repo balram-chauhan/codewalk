@@ -2,78 +2,157 @@
 
 **Walk through your code like a debugger, narrated by AI, with your own input data.**
 
-Give Codewalk a function and the data to run it with. It runs the code for real under a
-debugger, stops on every line, and explains what is happening and why: which branch was
-taken and because of which value, what a variable just became, what a call returned. Calls
-to payment APIs, queues and databases are intercepted, so nothing real happens while you
-explore. Change the input and the walk changes with it.
+You pick a function and give it some input. Codewalk runs the real code under a debugger, stops
+on each line and tells you in plain words what is happening: which branch it took and why, what a
+variable just became, what a call returned. Calls to payment APIs, queues and databases are
+intercepted, so nothing real happens while you explore.
 
-It is free and open source (MIT), for anyone who has to understand code they didn't
-write: onboarding, code review, debugging a production payload, or learning a codebase.
-
-**Your code stays in your sandbox.** Codewalk ships no AI service of its own. It explains code
-with the model you already have: the one in your IDE (such as GitHub Copilot), the agent you
-already use (Claude Code, Cursor, Copilot agent mode, over MCP), or your company's LLM gateway or a
-local model. With none of those, it narrates offline. Calling a hosted API directly is opt-in.
+It's free and open source (MIT). It's for anyone who has to understand code they didn't write:
+onboarding, code review, debugging a production payload, or learning a new codebase.
 
 ![Codewalk mockup: input data on the left, highlighted code in the middle, variables and call stack on the right, narration below](docs/images/mockup.png)
 
-*The interactive mockup that shaped the design. Open [`docs/mockup/index.html`](docs/mockup/index.html)
-in a browser to try it. It is scripted in the page; the real engine is what this repo ships.*
+*The design mockup. Open [`docs/mockup/index.html`](docs/mockup/index.html) in a browser to click
+through it.*
 
-## Quick start
+## What's supported
+
+| | Python | Java | Kotlin |
+|---|:---:|:---:|:---:|
+| Command line (`codewalk run`) | ✅ | ✅ | ✅ |
+| IntelliJ IDEA, PyCharm and other JetBrains IDEs | ✅ | ✅ | ✅ |
+| VS Code | ✅ | ✅ | ✅ |
+| AI agents over MCP (Claude Code, Cursor, Copilot, JetBrains AI) | ✅ | ✅ | ✅ |
+
+**You need:** Python 3.10 or newer for the Codewalk engine, on every platform. For Java and
+Kotlin you also need a JDK 11 or newer. The code you walk through can target Java 8 or newer.
+
+Kotlin goes through the same Java support. It's newer and less tested than Java and Python.
+
+## Features
+
+**Runs your real code**
+- Your function runs for real under a debugger, with the input you give it as JSON
+- Pauses on every line and shows the line, the local variables, what changed and what calls returned
+- Step into, step over, step out, or let the narrator pick the next move; auto-play steps on its own
+- Skips library and framework code, and in Java also simple getters and record accessors
+- Stops and explains exceptions that your code doesn't catch
+- A step limit, so a long loop can't run forever
+
+**Explains it in plain words**
+- Says why the code took each branch, using the actual values
+- Decides which calls are worth stepping into and which are plumbing
+- Points out risks it can see, like publishing a message before saving, or money stored as a float
+- Tell it what you want to understand ("why does a VIP get this price?") and it focuses on that
+- Without any AI, an offline narrator still describes every step
+
+**Never touches real systems by accident**
+- Intercepts payment calls, HTTP clients, queue producers and database writes, and shows what would have been sent
+- Returns the responses you set up, or raises the errors you set up, to try failure paths
+- Records real responses once and replays them offline, as often as you like
+- Live mode, for local or sandbox environments only
+- Java: instance methods get their dependencies made for them, and any interface dependency becomes a stand-in whose calls are intercepted
+
+**Keeps your code private**
+- Codewalk has no AI service of its own; it uses the model you already have
+- In VS Code: the model already in your editor, such as GitHub Copilot
+- In AI agents: the agent's own model, over MCP
+- Your company's LLM gateway or a local model such as Ollama or LM Studio
+- The Anthropic API only if you turn it on
+
+**Fits your project**
+- Java and Kotlin: uses the module classpath and JDK from IntelliJ, or reads them from Maven or Gradle
+- Java input binding uses Jackson when your project has it, and handles records, beans, enums, lists, maps and dates otherwise
+- One `codewalk.json` per project for stubs, classpath and narration settings
+- Save a narrated walkthrough and replay it later, for example in a pull request
+
+## Install
 
 ```bash
-pip install "codewalk @ git+https://github.com/balram-chauhan/codewalk"
+pipx install "git+https://github.com/balram-chauhan/codewalk"
+# or: pip install "codewalk @ git+https://github.com/balram-chauhan/codewalk"
+```
+
+That gives you the `codewalk` command. The IDE plugins use it too.
+
+- **IntelliJ / PyCharm / other JetBrains IDEs:** download `codewalk-intellij-*.zip` from the latest
+  [CI run](https://github.com/balram-chauhan/codewalk/actions) (or build it with
+  `cd intellij && ./gradlew buildPlugin`), then **Settings > Plugins > ⚙ > Install Plugin from Disk**.
+- **VS Code:** see [`vscode/README.md`](vscode/README.md).
+
+## How to use it
+
+### In IntelliJ IDEA (and other JetBrains IDEs)
+
+1. Click the **▶** in the gutter next to a method, or right-click inside a method and choose
+   **Walk Through This Function**.
+2. Type the input as JSON (it's remembered for next time), and optionally what you want to understand.
+3. Codewalk builds the module, then the **Codewalk** tool window opens. The current line is
+   highlighted in the editor with the narration at the end of it.
+4. Click **Next Step** to follow the narrator, or **Step Into / Step Over / Step Out** to steer.
+   **Auto-Play** keeps going on its own. Click any earlier step to jump back to that line.
+
+Choose who explains the code in **Settings > Tools > Codewalk**.
+
+### In VS Code
+
+Click **▶ Walk through** above a Python function or a Java or Kotlin method. Pick the input, and a
+panel opens beside your code. Details are in [`vscode/README.md`](vscode/README.md).
+
+### On the command line
+
+Python:
+
+```bash
 git clone https://github.com/balram-chauhan/codewalk && cd codewalk/examples
 codewalk run shop.checkout:checkout --input cart_vip.json
 ```
 
-```text
-▶ #14 apply_discount shop/checkout.py:19
-    discount = int(subtotal * VIP_DISCOUNT)
-    The if condition on line 18 was true, so we go inside.
-
-  ▶ #15 apply_discount shop/checkout.py:20
-    if coupon == "WELCOME5" and subtotal >= 5000:
-    discount changed from 0 to 490.
-...
-▶ #21 checkout shop/checkout.py:38
-  if receipt.get("status") != "succeeded":
-  ⇄ Intercepted shop.payments.charge(["u_42", 4763]) and got back {"id": "ch_123", "status": "succeeded"}.
-
-■ Done: returned {'status': 'ok', 'amount': 4763, 'charge_id': 'ch_123'}
-```
-
-That output is from the offline narrator. With a model connected (see below) the narration
-explains the business logic in plain words, decides which calls are worth stepping into, and
-flags risks such as a publish before a commit or a call with no timeout.
-
-## Your code stays in your sandbox
-
-Codewalk runs your code locally under a debugger. The only thing that ever reads it is the model
-you choose, and the default choices are models you already trust:
-
-| Where you use it | Who explains the code | What Codewalk sends, and where |
-|---|---|---|
-| **VS Code** (default) | The model already in VS Code, such as GitHub Copilot, via the VS Code Language Model API | Nothing itself. VS Code routes the request exactly as it does for your other chats. |
-| **An AI agent** (Claude Code, Cursor, Copilot agent mode, Windsurf) | The agent's own model, driving Codewalk as an MCP server | Nothing itself. Codewalk returns steps to the agent; the agent narrates. |
-| **Company gateway or local model** (Ollama, LM Studio, vLLM, an internal OpenAI-compatible gateway) | That model | Each step's facts go to the `base_url` you configure, and nowhere else. |
-| **Nothing configured** | The offline rule narrator | Nothing. |
-| **Anthropic API** (opt-in only) | Claude | Each step's facts go to Anthropic. Only with `--narrator anthropic`. |
-
-"Each step's facts" means the current line, about 25 lines of source around it, the local
-variables and the intercepted boundary calls for that step.
-
-### Use it from an AI agent (MCP)
-
-`codewalk mcp` is an MCP server with three tools: `codewalk_start`, `codewalk_next` and
-`codewalk_stop`. Your agent runs the walkthrough and narrates it with its own model. Then ask
-something like *"walk me through `shop.checkout:checkout` with a VIP cart and a declined payment"*.
+Java (compile first, with `mvn compile` or `gradle classes`):
 
 ```bash
-# Claude Code
-claude mcp add codewalk -- codewalk mcp
+cd codewalk/examples/java-shop && mvn -q compile
+codewalk run com.example.shop.CheckoutService#checkout --input cart_vip.json
+```
+
+```text
+  ▶ #16 CheckoutService.applyDiscount src/main/java/com/example/shop/CheckoutService.java:42
+    discount = (long) (subtotal * VIP_DISCOUNT);
+    The if condition on line 41 was true, so we go inside. CheckoutService.User.tier() returned "vip".
+
+  ▶ #17 CheckoutService.applyDiscount src/main/java/com/example/shop/CheckoutService.java:44
+    if ("WELCOME5".equals(coupon) && subtotal >= 5000) {
+    discount changed from 0 to 490.
+...
+▶ #24 CheckoutService.checkout src/main/java/com/example/shop/CheckoutService.java:65
+  if (!"succeeded".equals(receipt.status())) {
+  receipt is now Receipt[id=ch_123, status=succeeded].
+
+■ Done: returned Result[status=ok, amount=4763, chargeId=ch_123]
+```
+
+That output comes from the offline narrator. With a model connected, the narration explains the
+business logic instead of just the mechanics.
+
+| You want to | Add this |
+|---|---|
+| Steer it yourself | `-i`, then pick step in, over or out at each pause |
+| Ask a specific question | `--goal "why does a VIP get this price?"` |
+| See what happens if a service fails | `--stub-raise 'com.example.shop.PaymentGateway#charge=TimeoutError: slow'` |
+| Try a different response | `--stub 'shop.payments.charge={"status": "declined"}'` |
+| Record real responses once | `--record calls.json` (the calls really go out) |
+| Replay them offline | `--replay calls.json` |
+| Share a narrated run | `--save walk.json`, then `codewalk replay walk.json` |
+| Pick the language yourself | `--lang java` (it's usually detected) |
+| Give the Java classpath | `--classpath target/classes:libs/*` |
+
+### From an AI agent (MCP)
+
+`codewalk mcp` is an MCP server. Your agent runs the walkthrough and explains it with its own model,
+so Codewalk calls no model at all.
+
+```bash
+claude mcp add codewalk -- codewalk mcp          # Claude Code
 ```
 
 ```jsonc
@@ -84,127 +163,140 @@ claude mcp add codewalk -- codewalk mcp
 { "servers": { "codewalk": { "type": "stdio", "command": "codewalk", "args": ["mcp"] } } }
 ```
 
-### Use your company gateway or a local model
+In JetBrains AI Assistant or Junie, add an MCP server with the command `codewalk mcp`.
 
-Any OpenAI-compatible `/chat/completions` endpoint works. Codewalk uses only the Python standard
-library to call it. Add a `narrator` section to `codewalk.json`:
+Then ask something like *"walk me through `CheckoutService#checkout` with a VIP cart and a declined payment"*.
 
-```json
-{
-  "narrator": {
-    "base_url": "http://localhost:11434/v1",
-    "model": "llama3.1",
-    "api_key_env": "CODEWALK_LLM_API_KEY"
-  }
-}
-```
+## Choosing what to run
 
-Or set `CODEWALK_LLM_BASE_URL`, `CODEWALK_LLM_MODEL` and, if your gateway needs one,
-`CODEWALK_LLM_API_KEY`. The default `--narrator auto` picks this up when it's configured and
-otherwise stays offline. It never picks a hosted provider on its own.
+**Targets**
 
-### Opt in to the Anthropic API
-
-`pip install "codewalk[anthropic] @ git+https://github.com/balram-chauhan/codewalk"`, sign in
-with `ant auth login` (or set `ANTHROPIC_API_KEY`), and run with `--narrator anthropic`. The
-default model is `claude-opus-5-5`; change it with `--model` or `CODEWALK_MODEL`.
-
-## What you can do
-
-| You want to | Run |
+| Language | Write the target as |
 |---|---|
-| Walk through a function | `codewalk run app/orders.py:place_order --kwargs '{"order_id": 7}'` |
-| Steer it yourself | add `-i`, then choose step in, step over or step out at each pause |
-| Ask a specific question | `--goal "why does a VIP get this price?"` |
-| See what happens if a service fails | `--stub-raise 'shop.payments.charge=TimeoutError: slow'` |
-| Try a different response | `--stub 'shop.payments.charge={"status": "declined"}'` |
-| Record real responses once | `--record calls.json` (calls really go out) |
-| Replay them offline, any number of times | `--replay calls.json` |
-| Share a narrated run in a PR | `--save walk.json`, then `codewalk replay walk.json` |
-| Use it from VS Code | install the extension in [`vscode/`](vscode/README.md) |
+| Python | `module:function`, `path/to/file.py:function` or `module:Class.method` |
+| Java | `com.acme.Checkout#checkout` or `src/main/java/com/acme/Checkout.java:checkout` |
+| Kotlin | `com.acme.Checkout#checkout`, or `com.acme.CartKt#total` for a top-level function |
 
-Targets are `module:function`, `path/to/file.py:function` or `module:Class.method`
-(for a method, walk through a small function that creates the object and calls it).
-Input is JSON: `{"args": [...], "kwargs": {...}}`, or an object of keyword arguments.
+**Input** is JSON:
+
+- **Python:** an object of keyword arguments, a list of positional arguments, or `{"args": [...], "kwargs": {...}}`.
+- **Java and Kotlin:** a list with one JSON value per parameter, like `[{"items": [...]}, "VIP"]`.
+  Each value becomes the parameter's type: records, classes with fields, enums, lists, maps,
+  `BigDecimal`, `LocalDate` and so on. If your project has Jackson, Codewalk uses it, so your
+  `@JsonProperty` names and custom deserializers apply.
+- **Java instance methods:** Codewalk creates the object through its constructor. Each interface
+  dependency, such as a repository or an API client, gets a stand-in whose calls are intercepted.
+  Each class dependency is created the same way.
 
 ## Side effects: stub, record, replay, live
 
-Walking through code should never charge a card or publish a real message. Each boundary
-you list (HTTP clients, queue producers, DB writes, anything callable) runs in one of four modes:
+Walking through code should never charge a card or publish a real message. List the calls that
+reach the outside world in `codewalk.json` as boundaries. Each one runs in one of four modes:
 
-- **stub** (default): the real call never happens. Codewalk shows what would have gone out
-  and returns the response you configured, or raises the error you configured.
+- **stub** (the default): the real call never happens. Codewalk shows what would have gone out and
+  returns the response you set, or raises the error you set.
 - **record**: the real call runs once, and its response is saved to a file.
-- **replay**: answered from that file, fully offline.
+- **replay**: answers come from that file, fully offline.
 - **live**: the real call runs and is logged. For local or sandbox environments only.
-
-Put the boundaries for a project in `codewalk.json`, next to your code or at the workspace root:
 
 ```json
 {
-  "python_path": ["src"],
-  "goal": "explain the pricing rules",
   "boundaries": [
-    {"target": "shop.payments.charge", "response": {"id": "ch_123", "status": "succeeded"}},
-    {"target": "shop.events.publish"},
-    {"target": "shop.inventory.reserve", "raises": "TimeoutError: inventory is slow"}
+    {"target": "com.example.shop.PaymentGateway#charge", "response": {"id": "ch_123", "status": "succeeded"}},
+    {"target": "com.example.shop.EventPublisher#publish"},
+    {"target": "com.example.shop.Inventory#reserve", "raises": "TimeoutException: inventory is slow"}
   ]
 }
 ```
 
-A boundary is patched where it is looked up, like `unittest.mock.patch`: if your code does
-`from shop.payments import charge`, stub `yourmodule.charge`.
+- **Python:** a boundary is replaced where it is looked up, like `unittest.mock.patch`. If your code
+  does `from shop.payments import charge`, stub `yourmodule.charge`.
+- **Java:** name the method on the class or interface. Codewalk intercepts it in every class that
+  implements or overrides it. A stubbed checked exception that the method doesn't declare is
+  wrapped the way real code would wrap it.
+
+## Choosing the model
+
+Codewalk runs your code on your machine. The only thing that reads it is the model you choose:
+
+| You use | Who explains the code | What Codewalk sends, and where |
+|---|---|---|
+| **VS Code** (default there) | The model already in VS Code, such as GitHub Copilot | Nothing itself. VS Code routes the request as it does for your other chats. |
+| **An AI agent** over MCP | The agent's own model | Nothing itself. The agent narrates. |
+| **Company gateway or local model** | That model (any OpenAI-compatible endpoint: Ollama, LM Studio, vLLM, an internal gateway) | Each step's facts go to the URL you configure, and nowhere else. |
+| **Nothing configured** | The offline narrator | Nothing. |
+| **Anthropic API** (opt-in) | Claude | Each step's facts go to Anthropic. Only with `--narrator anthropic` or the setting. |
+
+"Each step's facts" means the current line, about 25 lines of source around it, the local
+variables and the intercepted calls for that step.
+
+To use a gateway or local model, add this to `codewalk.json` (or set `CODEWALK_LLM_BASE_URL`,
+`CODEWALK_LLM_MODEL` and, if needed, `CODEWALK_LLM_API_KEY`). In IntelliJ you can set it in
+**Settings > Tools > Codewalk** instead.
+
+```json
+{ "narrator": { "base_url": "http://localhost:11434/v1", "model": "llama3.1", "api_key_env": "CODEWALK_LLM_API_KEY" } }
+```
+
+For the Anthropic API: `pip install "codewalk[anthropic] @ git+https://github.com/balram-chauhan/codewalk"`,
+sign in with `ant auth login` (or set `ANTHROPIC_API_KEY`), and run with `--narrator anthropic`.
+
+## `codewalk.json` reference
+
+Put it at the project root, or next to the code. Every key is optional.
+
+| Key | What it does |
+|---|---|
+| `boundaries` | Calls to intercept, see above |
+| `goal` | What you usually want to understand |
+| `max_steps`, `max_depth` | Stop after this many steps (300); step into calls up to this depth (4) |
+| `narrator` | Model settings, see above |
+| `language` | `python` or `java` (`kotlin` works too). Usually detected. |
+| `python_path` | Python: folders to import from, such as `["src"]` |
+| `python` | Python: the interpreter that runs your code |
+| `classpath` | Java: classpath entries, globs allowed. Default: `target/classes` or `build/classes/...` plus the dependencies Maven or Gradle report |
+| `source_paths` | Java: source folders. Default: `src/main/java`, `src/main/kotlin` and the test folders |
+| `java` | Java: the `java` that runs your code. Default: `JAVA_HOME`, then `PATH` |
+| `vm_args` | Java: extra JVM options, such as `["-Dspring.profiles.active=dev"]` |
+| `step_filters` | Java: more packages to never step into, such as `["com.acme.generated.*"]` |
 
 ## How it works
 
 ```
-┌──────────────┐  JSON-RPC (stdio)  ┌─────────────────────────────────┐   DAP   ┌──────────┐
-│ VS Code      │ ─────────────────▶ │ codewalk engine (Python)        │ ──────▶ │ debugpy  │──▶ your code
-│ CLI · agents │ ◀───────────────── │  step loop · boundaries · diff  │ ◀────── │ adapter  │
-│ (MCP)        │    narrated steps  │  narrator: yours, or offline    │         └──────────┘
-└──────────────┘                    └─────────────────────────────────┘
+┌────────────────┐  JSON-RPC  ┌──────────────────────────────┐  DAP  ┌───────────────────────┐
+│ IntelliJ       │ ─────────▶ │ codewalk engine (Python)     │ ────▶ │ debugpy      (Python) │──▶ your code
+│ VS Code · CLI  │ ◀───────── │  step loop · boundaries      │ ◀──── │ Codewalk JDI (Java,   │
+│ agents (MCP)   │   steps    │  narrator: yours, or offline │       │   Kotlin)             │
+└────────────────┘            └──────────────────────────────┘       └───────────────────────┘
 ```
 
-- **Real execution through the Debug Adapter Protocol.** DAP is the protocol VS Code and other
-  editors use to talk to debuggers. Codewalk drives `debugpy` with it, so the values you see are
-  real. Supporting another language means plugging in its adapter (js-debug, java-debug, delve).
-- **Only your code.** Library and framework frames are skipped (`justMyCode`), and the
-  narrator can step over plumbing or out of uninteresting functions.
-- **Bring your own model.** At each pause the narrator model gets the line, the surrounding
-  source, the variables, what changed, return values and boundary calls, and returns a short
-  explanation, the next move (step in, over or out) and any risk it sees. With the `client`
-  narrator the engine calls no model at all and hands that prompt to the editor or agent. If a
-  model is missing or a request fails, the offline rule narrator takes over, so a walkthrough
-  never breaks.
-- **Editor-agnostic core.** All logic lives in the engine. Editor plugins only start
-  `codewalk serve`, send `walkthrough/start` and `walkthrough/next`, highlight the line and show the
-  narration. The protocol is documented in [`src/codewalk/server.py`](src/codewalk/server.py).
-
-## VS Code extension
-
-The extension in [`vscode/`](vscode/README.md) adds a **▶ Walk through** link above every Python
-function. Pick an input (a JSON file, typed JSON, or the last one you used), and a panel opens
-beside your code with the narration (by your IDE's own model), the variables that changed, the boundary calls and
-**Next / Step in / Step over / Step out / Auto-play** buttons, while the current line is
-highlighted in the editor.
+- **Real execution through the Debug Adapter Protocol (DAP).** Python runs under `debugpy`. Java
+  and Kotlin run under Codewalk's own small debug adapter, built on the JDK's debugger interface
+  (JDI). It ships as source and is compiled once with your JDK, so nothing is downloaded.
+- **One engine, thin plugins.** All the logic is in the engine. The IntelliJ and VS Code plugins only
+  start `codewalk serve`, ask for steps, move the highlight and show the narration. The protocol is
+  documented in [`src/codewalk/server.py`](src/codewalk/server.py), so a plugin for another editor
+  is a few hundred lines.
+- **Narration never breaks a walkthrough.** If a model is missing or a request fails, the offline
+  narrator takes over for that step.
 
 ## Roadmap
 
-- JavaScript/TypeScript through js-debug, then Java/Kotlin through java-debug
-- IntelliJ platform plugin (one plugin for IntelliJ, PyCharm, WebStorm, GoLand)
+- JavaScript and TypeScript through js-debug
 - "Follow this message": step from a queue publish into the consumer, with that payload
-- Web viewer for saved walkthroughs, to attach to PRs
-- Auto-detect common boundaries (requests, httpx, boto3, Kafka and SQS clients)
+- A web viewer for saved walkthroughs, to attach to pull requests
+- Detect common boundaries on its own (HTTP clients, AWS SDK, Kafka and SQS clients, JDBC)
+- Spring: create beans from the application context instead of the built-in wiring
+- Publish to PyPI, the JetBrains Marketplace and the VS Code Marketplace
 
 ## Development
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"
-.venv/bin/pytest                      # engine, narrators, server and CLI
-cd vscode && npm install && npm run compile
+.venv/bin/pytest                       # engine, Java adapter (needs a JDK), server and CLI
+cd vscode && npm install && npm test   # VS Code extension
+cd intellij && ./gradlew buildPlugin   # IntelliJ plugin; ./gradlew runIde opens a test IDE
 ```
-
-To try the extension, open `vscode/` in VS Code and press F5, then open `examples/` in the new window.
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
