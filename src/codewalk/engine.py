@@ -349,10 +349,16 @@ class Walkthrough:
 
                 if step.kind == "exception" or index >= cfg.max_steps:
                     truncated = index >= cfg.max_steps and step.kind != "exception"
-                    client.request("continue", {"threadId": thread_id})
                     if truncated:
-                        # Let the program finish without stopping again.
+                        # Let the program finish without stopping again. Clear the
+                        # exception filters before resuming: once resumed, the program
+                        # may end before another request can reach it.
                         client.request("setExceptionBreakpoints", {"filters": []})
+                    try:
+                        client.request("continue", {"threadId": thread_id})
+                    except DAPError:
+                        break  # the program ended while resuming
+                    if truncated:
                         break
                     continue
                 action = self._override or step.action or "step_in"
