@@ -31,15 +31,23 @@ TOOLS = [
     {
         "name": "codewalk_start",
         "description": (
-            "Run a Python function under a real debugger with the given input and pause on its first line. "
+            "Run a Python, Java or Kotlin function under a real debugger with the given input and pause on its first line. "
             "Calls listed in codewalk.json or in `stubs` (HTTP, queues, DB writes) are intercepted, so nothing "
             "real happens. Returns the first step. " + _HOW_TO
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "target": {"type": "string", "description": "module:function, path/to/file.py:function or module:Class.method"},
-                "input": {"description": "Arguments as {\"args\": [...], \"kwargs\": {...}}, or an object of keyword arguments"},
+                "target": {
+                    "type": "string",
+                    "description": "Python: module:function, path/to/file.py:function or module:Class.method. "
+                    "Java/Kotlin: com.acme.Class#method (the project must be compiled)",
+                },
+                "input": {
+                    "description": "Arguments as {\"args\": [...], \"kwargs\": {...}}, or an object of keyword arguments. "
+                    "For Java, use args: JSON is bound to the parameter types (records, beans, lists, enums...)"
+                },
+                "classpath": {"type": "array", "items": {"type": "string"}, "description": "Java: classpath entries, if not detected"},
                 "cwd": {"type": "string", "description": "Workspace folder. Default: the server's working folder"},
                 "goal": {"type": "string", "description": "What the user wants to understand"},
                 "stubs": {
@@ -126,6 +134,7 @@ class MCPServer:
                     "goal": args.get("goal"),
                     "stubs": args.get("stubs", []),
                     "maxDepth": args.get("max_depth"),
+                    "classpath": args.get("classpath"),
                     "narrator": "rules",  # the agent's own model narrates
                 }
             )

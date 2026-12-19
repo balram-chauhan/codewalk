@@ -22,7 +22,8 @@ from typing import Any
 
 from .model import ACTIONS, Step
 
-_BLOCK_START = re.compile(r"^\s*(if|elif|while|for|async for)\b")
+# Python and Java/Kotlin/JS-style block openers: "if x:", "} else if (x) {", "for (Item i : items) {".
+_BLOCK_START = re.compile(r"^\s*(?:\}\s*)?(?:else\s+)?(if|elif|while|for|async for|switch|when)\b")
 _CALL = re.compile(r"\b([A-Za-z_][\w.]*)\s*\(")
 
 
@@ -83,13 +84,15 @@ class RuleNarrator(Narrator):
             return Decision(f"An exception escaped here: {step.exception}.", "step_over")
         if ctx.previous_line is None:
             if step.depth == 0 and step.index == 0:
-                inputs = ", ".join(f"{k}={_short(v, 60)}" for k, v in step.locals.items())
+                inputs = ", ".join(f"{k}={_short(v, 60)}" for k, v in step.locals.items() if k not in ("this", "self"))
                 parts.append(f"Entered {step.function}({inputs}).")
             else:
                 parts.append(f"Stepped into {step.function}().")
         elif ctx.previous_code and _BLOCK_START.match(ctx.previous_code):
             keyword = _BLOCK_START.match(ctx.previous_code).group(1)  # type: ignore[union-attr]
             loop = keyword in ("for", "while", "async for")
+            if keyword in ("switch", "when"):
+                keyword = "switch"
             went_inside = step.line is not None and step.line == ctx.previous_line + 1
             if loop and went_inside:
                 parts.append(f"The loop on line {ctx.previous_line} runs another iteration.")

@@ -5,16 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "codewalk"
 version = "0.1.0"
-description = "Walk through your code like a debugger, narrated by AI, driven by your own input data."
+description = "Walk through your Python or Java code like a debugger, narrated by AI, driven by your own input data."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 authors = [{ name = "Balram Chauhan" }]
-keywords = ["debugger", "dap", "code walkthrough", "ai", "onboarding", "code review"]
+keywords = ["debugger", "dap", "jdi", "code walkthrough", "ai", "onboarding", "code review", "java", "intellij"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Java",
+  "Programming Language :: Kotlin",
   "Topic :: Software Development :: Debuggers",
 ]
 dependencies = ["debugpy>=1.8"]
@@ -33,6 +35,10 @@ Homepage = "https://github.com/balram-chauhan/codewalk"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+# The Java debug adapter and runner, compiled on first use with the developer's JDK.
+"codewalk.java" = ["src/dev/codewalk/*/*.java"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
