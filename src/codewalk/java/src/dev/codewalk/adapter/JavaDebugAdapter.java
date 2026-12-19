@@ -405,9 +405,9 @@ public final class JavaDebugAdapter {
         return Collections.emptyList();
     }
 
-    /** "a.b.C#m", "a.b.C:m" and "a.b.C.m" all become "a.b.C.m". */
+    /** "a.b.C#m", "a.b.C:m", "a.b.C.m" and "a.b.C$D.m" all become "a.b.C.m" or "a.b.C.D.m". */
     static String normalize(String target) {
-        return target.replace('#', '.').replace(':', '.');
+        return target.replace('#', '.').replace(':', '.').replace('$', '.');
     }
 
     void pump(final InputStream stream, final String category) {
