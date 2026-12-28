@@ -1,7 +1,10 @@
 """Narration that keeps code inside the developer's sandbox."""
 
+import io
 import json
+import sys
 import threading
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
@@ -13,6 +16,7 @@ from codewalk.narrator import (
     NarrationContext,
     OpenAICompatibleNarrator,
     RuleNarrator,
+    describe_failure,
     make_narrator,
     parse_decision,
 )
@@ -81,6 +85,36 @@ def test_openai_compatible_narrator(fake_llm, monkeypatch):
 def test_openai_narrator_falls_back_when_unreachable():
     n = OpenAICompatibleNarrator("http://127.0.0.1:9/v1", "m", timeout=2)
     assert "local model narration unavailable" in n.narrate(ctx()).narration
+
+
+def test_failed_narration_says_why():
+    body = io.BytesIO(b'{"error": {"message": "model \\"nope\\" not found, try pulling it first"}}')
+    http = urllib.error.HTTPError("http://localhost/v1", 404, "Not Found", {}, body)
+    assert describe_failure(http) == 'HTTP 404: model "nope" not found, try pulling it first'
+    assert describe_failure(urllib.error.HTTPError("http://localhost/v1", 502, "Bad Gateway", {}, io.BytesIO(b"<html>"))) == "HTTP 502: Bad Gateway"
+    assert describe_failure(urllib.error.URLError("refused")) == "URLError: refused"
+
+    n = OpenAICompatibleNarrator("http://127.0.0.1:9/v1", "m")
+    n.complete = lambda system, prompt: "I would step over this."
+    assert "not the JSON it was asked for" in n.narrate(ctx()).narration
+
+
+def test_anthropic_without_its_package_says_how_to_get_it(monkeypatch):
+    monkeypatch.setitem(sys.modules, "anthropic", None)
+    with pytest.raises(ValueError, match="pipx inject codewalk anthropic"):
+        make_narrator("anthropic")
+
+
+def test_start_reports_who_narrates(vip_input, monkeypatch):
+    monkeypatch.delenv("CODEWALK_LLM_BASE_URL", raising=False)
+    server = Server()
+    params = {"target": "shop.checkout:checkout", "cwd": str(EXAMPLES), "input": vip_input}
+    offline = server.dispatch("walkthrough/start", params)
+    assert (offline["narrator"], offline["model"]) == ("RuleNarrator", None)
+    monkeypatch.setenv("CODEWALK_LLM_BASE_URL", "http://127.0.0.1:9/v1")
+    monkeypatch.setenv("CODEWALK_LLM_MODEL", "llama3.1")
+    ai = server.dispatch("walkthrough/start", params)
+    assert (ai["narrator"], ai["model"]) == ("OpenAICompatibleNarrator", "llama3.1")
 
 
 def test_parse_decision_is_tolerant():

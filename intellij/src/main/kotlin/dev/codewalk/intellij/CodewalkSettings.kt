@@ -56,6 +56,9 @@ class CodewalkSettings : PersistentStateComponent<CodewalkSettings.State> {
     fun narratorParams(): Pair<Map<String, Any?>, Map<String, String>> = when (state.narrator) {
         "rules" -> mapOf("narrator" to "rules") to emptyMap()
         "endpoint" -> {
+            if (state.endpointUrl.isBlank() || state.endpointModel.isBlank()) {
+                throw EngineException("Your AI model isn't set up yet. Add its base URL and model in Settings > Tools > Codewalk.")
+            }
             val env = mutableMapOf("CODEWALK_LLM_BASE_URL" to state.endpointUrl, "CODEWALK_LLM_MODEL" to state.endpointModel)
             endpointKey?.let { env["CODEWALK_LLM_API_KEY"] = it }
             mapOf("narrator" to "openai", "model" to state.endpointModel.ifBlank { null }) to env

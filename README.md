@@ -86,13 +86,18 @@ That gives you the `codewalk` command. The IDE plugins use it too.
 
 1. Click the **▶** in the gutter next to a method, or right-click inside a method and choose
    **Walk Through This Function**.
-2. Type the input as JSON (it's remembered for next time), and optionally what you want to understand.
+2. The input box starts with a sample made from the method's parameters. Change the values to the case
+   you want to see, and optionally say what you want to understand. Your input is remembered.
 3. Codewalk builds the module, then the **Codewalk** tool window opens. The current line is
    highlighted in the editor with the narration at the end of it.
 4. Click **Next Step** to follow the narrator, or **Step Into / Step Over / Step Out** to steer.
    **Auto-Play** keeps going on its own. Click any earlier step to jump back to that line.
+5. Click **Edit Input** (the pencil, or the link under the explanation) to change the input and run again.
+   **Walk Again** repeats the last run with the same input.
 
-Choose who explains the code in **Settings > Tools > Codewalk**.
+The line under each explanation says who wrote it. Until you connect a model, that is the offline
+rules, not AI. To turn AI on, open **Settings > Tools > Codewalk** and click **Find a Model on This
+Computer** if you run Ollama or LM Studio, or fill in your company's gateway. Then click **Walk Again**.
 
 ### In VS Code
 

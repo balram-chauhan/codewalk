@@ -5,6 +5,7 @@ import com.intellij.openapi.module.Module
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.psi.SmartPsiElementPointer
 
 /** What to walk through: an engine target such as "com.acme.Checkout#checkout" or "shop/checkout.py:checkout". */
 data class WalkTarget(
@@ -15,6 +16,10 @@ data class WalkTarget(
     /** Language-specific start parameters for `walkthrough/start` (classpath, interpreter, ...). */
     val launch: Map<String, Any?> = emptyMap(),
     val module: Module? = null,
+    /** Where the function is in the code, to look at it again after an edit. */
+    val anchor: SmartPsiElementPointer<PsiElement>? = null,
+    /** JSON to start the input dialog with, made from the function's parameters. */
+    val sample: String? = null,
 )
 
 /**
@@ -24,6 +29,9 @@ data class WalkTarget(
  */
 interface TargetProvider {
     fun targetAt(element: PsiElement): WalkTarget?
+
+    /** Example input for the function at [element], as JSON text. Runs in a read action off the UI thread. */
+    fun sampleInput(element: PsiElement): String? = null
 
     /** Gets the code ready to run (for example, compiles the module), then calls [ready] on the UI thread. */
     fun prepare(project: Project, target: WalkTarget, ready: (WalkTarget) -> Unit, failed: (String) -> Unit) = ready(target)

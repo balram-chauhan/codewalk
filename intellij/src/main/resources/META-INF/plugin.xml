@@ -17,6 +17,8 @@
     <p>Needs the Codewalk engine: <code>pipx install "git+https://github.com/balram-chauhan/codewalk"</code>.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p>0.3.0: starts the input box with a sample made from the parameters, adds <b>Edit Input</b>, shows who explains the
+    steps, and finds a model that runs on your computer.</p>
     <p>0.2.1: finds the engine in the usual install folders when it is not on PATH, and shows the right install command.</p>
     <p>0.2.0: first release. Java and Kotlin through the bundled JDI debug adapter, Python through debugpy.</p>
     ]]></change-notes>
@@ -55,6 +57,7 @@
             <separator/>
             <action id="Codewalk.Stop" class="dev.codewalk.intellij.StopWalkAction"/>
             <action id="Codewalk.Restart" class="dev.codewalk.intellij.RestartWalkAction"/>
+            <action id="Codewalk.EditInput" class="dev.codewalk.intellij.EditInputAction"/>
             <separator/>
             <action id="Codewalk.Settings" class="dev.codewalk.intellij.OpenSettingsAction"/>
         </group>

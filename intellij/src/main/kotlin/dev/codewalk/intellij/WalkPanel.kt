@@ -4,6 +4,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.ActionGroup
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionToolbar
+import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.util.text.StringUtil
@@ -23,6 +24,7 @@ import javax.swing.DefaultListModel
 import javax.swing.JEditorPane
 import javax.swing.JList
 import javax.swing.JTable
+import javax.swing.event.HyperlinkEvent
 import javax.swing.table.DefaultTableCellRenderer
 import javax.swing.table.DefaultTableModel
 
@@ -78,6 +80,14 @@ class WalkPanel(private val project: Project) : SimpleToolWindowPanel(true, true
                 return c
             }
         })
+
+        narration.addHyperlinkListener { e ->
+            if (e.eventType != HyperlinkEvent.EventType.ACTIVATED) return@addHyperlinkListener
+            when (e.description) {
+                EDIT_INPUT -> WalkService.get(project).editInput()
+                SET_UP_AI -> ShowSettingsUtil.getInstance().showSettingsDialog(project, CodewalkConfigurable::class.java)
+            }
+        }
 
         val lower = JBSplitter(false, 0.5f).apply {
             firstComponent = JBScrollPane(stepsList)
@@ -136,12 +146,30 @@ class WalkPanel(private val project: Project) : SimpleToolWindowPanel(true, true
         step.exception?.let { body.append("<p style='color:#c0392b'><b>✖ ").append(esc(it)).append("</b></p>") }
         if (step.narration.isNotBlank()) body.append("<p>").append(esc(step.narration)).append("</p>")
         if (step.risk.isNotBlank()) body.append("<p style='color:#b35c00'>⚠ ").append(esc(step.risk)).append("</p>")
+        body.append(footer())
         narration.text = html(body.toString())
         narration.caretPosition = 0
     }
 
     fun error(message: String) {
-        narration.text = html("<p style='color:#c0392b'><b>Codewalk couldn't run this walkthrough.</b></p><p>${esc(message)}</p>")
+        narration.text = html("<p style='color:#c0392b'><b>Codewalk couldn't run this walkthrough.</b></p><p>${esc(message)}</p>" + footer())
+    }
+
+    /** The input of this walkthrough and who explains it, each with a way to change it. */
+    private fun footer(): String {
+        val service = WalkService.get(project)
+        val text = StringBuilder("<hr><p style='color:gray'>Input: <code>")
+            .append(esc(SampleInput.oneLine(service.lastInput))).append("</code> <a href='$EDIT_INPUT'>Edit input</a></p>")
+        val explainer = service.explainer
+        if (explainer == null || !explainer.isAi) {
+            val who = if (explainer == null) "" else "Explained by offline rules, not AI, so your code stays on this computer. "
+            text.append("<p style='color:gray'>").append(who)
+                .append("<a href='$SET_UP_AI'>Set up AI explanations</a>, then click Walk Again.</p>")
+        } else {
+            text.append("<p style='color:gray'>Explained by AI: ").append(esc(explainer.label))
+                .append(". <a href='$SET_UP_AI'>Change</a></p>")
+        }
+        return text.toString()
     }
 
     fun refreshToolbar() = toolbar.updateActionsAsync()
@@ -154,4 +182,9 @@ class WalkPanel(private val project: Project) : SimpleToolWindowPanel(true, true
     }
 
     override fun dispose() {}
+
+    private companion object {
+        const val EDIT_INPUT = "codewalk:edit-input"
+        const val SET_UP_AI = "codewalk:set-up-ai"
+    }
 }

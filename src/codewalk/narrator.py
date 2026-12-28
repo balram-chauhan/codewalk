@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -208,6 +210,24 @@ def parse_decision(text: str, ctx: NarrationContext) -> Decision | None:
     return Decision(str(data["narration"]).strip(), action, str(data.get("risk") or "").strip())
 
 
+def describe_failure(exc: Exception) -> str:
+    """Why a model could not be asked, short enough to show next to the narration."""
+    detail = ""
+    if isinstance(exc, urllib.error.HTTPError):
+        # OpenAI-compatible servers explain themselves in the body, e.g. "model 'x' not found".
+        try:
+            error = json.loads(exc.read()).get("error")
+            detail = str(error.get("message") if isinstance(error, dict) else error or "")
+        except Exception:  # noqa: BLE001 - the status alone will do
+            pass
+        return f"HTTP {exc.code}: {_short(detail or str(exc.reason), 160)}"
+    if isinstance(exc, urllib.error.URLError):
+        detail = str(exc.reason)
+    else:
+        detail = str(exc).split("\n")[0]
+    return f"{type(exc).__name__}: {_short(detail, 160)}" if detail else type(exc).__name__
+
+
 class ModelNarrator(Narrator):
     """Shared shape: ask a model, fall back to the rules on any failure."""
 
@@ -224,9 +244,13 @@ class ModelNarrator(Narrator):
             text = self.complete(SYSTEM_PROMPT, build_prompt(ctx))
         except Exception as exc:  # noqa: BLE001 - narration must never break the walkthrough
             decision = self.fallback.narrate(ctx)
-            decision.narration += f" ({self.label} narration unavailable: {type(exc).__name__})"
+            decision.narration += f" ({self.label} narration unavailable: {describe_failure(exc)})"
             return decision
-        return parse_decision(text, ctx) or self.fallback.narrate(ctx)
+        decision = parse_decision(text, ctx)
+        if decision is None:
+            decision = self.fallback.narrate(ctx)
+            decision.narration += f" ({self.label} narration unavailable: the model's answer was not the JSON it was asked for)"
+        return decision
 
 
 class ClientNarrator(Narrator):
@@ -262,8 +286,6 @@ class OpenAICompatibleNarrator(ModelNarrator):
         self.timeout = timeout
 
     def complete(self, system: str, prompt: str) -> str:
-        import urllib.request
-
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -291,7 +313,13 @@ class ClaudeNarrator(ModelNarrator):
         self.model = model or os.environ.get("CODEWALK_MODEL", "claude-opus-5-5")
         self.effort = effort
         if client is None:
-            import anthropic  # optional dependency: pip install codewalk[anthropic]
+            try:
+                import anthropic  # optional dependency: pip install codewalk[anthropic]
+            except ImportError as exc:
+                raise ValueError(
+                    "the anthropic narrator needs the anthropic package next to Codewalk. "
+                    "Run: pipx inject codewalk anthropic (or pip install anthropic)"
+                ) from exc
 
             client = anthropic.Anthropic()
         self.client = client

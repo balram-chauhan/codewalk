@@ -5,12 +5,18 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.ToggleAction
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAware
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.psi.PsiElement
+import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.SmartPsiElementPointer
+import com.intellij.util.concurrency.AppExecutorUtil
+import java.util.Optional
 
 /** "Walk Through This Function": from the editor's context menu, or from the ▶ in the gutter. */
 class WalkThroughAction(private val pointer: SmartPsiElementPointer<PsiElement>? = null) :
@@ -33,14 +39,33 @@ class WalkThroughAction(private val pointer: SmartPsiElementPointer<PsiElement>?
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
         val element = element(e) ?: return
-        val (provider, target) = TargetProvider.targetAt(element) ?: run {
+        if (!walkAt(project, element)) {
             Messages.showInfoMessage(project, "Put the caret inside a method or function first.", "Codewalk")
-            return
         }
-        walk(project, provider, target)
     }
 
     companion object {
+        /** Asks for the input of the function at [element] and walks through it. False if there is no function. */
+        fun walkAt(project: Project, element: PsiElement): Boolean {
+            val (provider, target) = TargetProvider.targetAt(element) ?: return false
+            val anchor = SmartPointerManager.createPointer(element)
+            // Reading the parameters' types can need the index, which must not block the UI thread.
+            ReadAction.nonBlocking<Optional<String>> { Optional.ofNullable(sample(provider, anchor)) }
+                .expireWith(WalkService.get(project))
+                .finishOnUiThread(ModalityState.defaultModalityState()) { sample ->
+                    walk(project, provider, target.copy(anchor = anchor, sample = sample.orElse(null)))
+                }
+                .submit(AppExecutorUtil.getAppExecutorService())
+            return true
+        }
+
+        /** A sample is a convenience: without one the dialog opens empty. */
+        private fun sample(provider: TargetProvider, anchor: SmartPsiElementPointer<PsiElement>): String? = try {
+            anchor.element?.let { provider.sampleInput(it) }
+        } catch (e: IndexNotReadyException) {
+            null
+        }
+
         fun walk(project: Project, provider: TargetProvider, target: WalkTarget) {
             val dialog = InputDialog(project, target)
             if (!dialog.showAndGet()) return
@@ -120,6 +145,16 @@ class RestartWalkAction : WalkControl("Walk Again", "Run the last walkthrough ag
 
     override fun actionPerformed(e: AnActionEvent) {
         e.project?.let { WalkService.get(it).restart() }
+    }
+}
+
+class EditInputAction : WalkControl("Edit Input…", "Change the input of the last walkthrough and run it again", com.intellij.icons.AllIcons.Actions.Edit) {
+    override fun update(e: AnActionEvent) {
+        e.presentation.isEnabled = e.project?.let { WalkService.get(it).canRestart } ?: false
+    }
+
+    override fun actionPerformed(e: AnActionEvent) {
+        e.project?.let { WalkService.get(it).editInput() }
     }
 }
 
