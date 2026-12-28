@@ -14,9 +14,10 @@
       Anthropic API if you opt in. Your code goes nowhere you didn't choose.</li>
       <li>Uses the module's own classpath and JDK, and builds the module first</li>
     </ul>
-    <p>Needs the Codewalk engine: <code>pipx install codewalk</code>.</p>
+    <p>Needs the Codewalk engine: <code>pipx install "git+https://github.com/balram-chauhan/codewalk"</code>.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p>0.2.1: finds the engine in the usual install folders when it is not on PATH, and shows the right install command.</p>
     <p>0.2.0: first release. Java and Kotlin through the bundled JDI debug adapter, Python through debugpy.</p>
     ]]></change-notes>
 

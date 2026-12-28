@@ -23,8 +23,8 @@ class CodewalkConfigurable : BoundConfigurable("Codewalk") {
             group("Engine") {
                 row("Codewalk command:") {
                     textField().bindText(s::engineCommand).align(AlignX.FILL)
-                        .comment("Without \"serve\". Empty: <code>codewalk</code> on PATH, else <code>python3 -m codewalk</code>. " +
-                            "Install with <code>pipx install codewalk</code>.")
+                        .comment("Without \"serve\". Empty: <code>codewalk</code> on PATH or in the usual install folders, else <code>python3 -m codewalk</code>. " +
+                            "Install with <code>${EngineLocator.INSTALL_COMMAND}</code>.")
                 }
             }
             group("Narration") {

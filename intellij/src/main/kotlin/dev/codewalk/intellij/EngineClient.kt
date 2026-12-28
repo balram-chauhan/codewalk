@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.process.ProcessNotCreatedException
 import com.intellij.openapi.Disposable
 import java.io.BufferedWriter
 import java.nio.charset.StandardCharsets
@@ -37,7 +38,11 @@ class EngineClient(
             .withEnvironment(env)
             .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
             .withCharset(StandardCharsets.UTF_8)
-        process = cmd.createProcess()
+        process = try {
+            cmd.createProcess()
+        } catch (e: ProcessNotCreatedException) {
+            throw EngineException("Could not start \"${command.first()}\". ${EngineLocator.NOT_INSTALLED}")
+        }
         writer = process.outputStream.bufferedWriter(StandardCharsets.UTF_8)
         thread(isDaemon = true, name = "codewalk-engine-stdout") {
             process.inputStream.bufferedReader(StandardCharsets.UTF_8).forEachLine { onLine(it) }
@@ -55,8 +60,7 @@ class EngineClient(
         val err = stderr.toString()
         return when {
             "No module named codewalk" in err ->
-                "Codewalk is not installed for this Python. Run: pipx install codewalk (or pip install codewalk), " +
-                    "or set the engine command in Settings > Tools > Codewalk."
+                EngineLocator.NOT_INSTALLED
             else -> "The Codewalk engine stopped. ${err.takeLast(600)}"
         }
     }

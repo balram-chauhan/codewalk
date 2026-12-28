@@ -58,7 +58,7 @@
         "codewalk.python": {
           "type": "string",
           "default": "",
-          "description": "Python interpreter that has codewalk installed (pip install codewalk[ai]). Empty: use python.defaultInterpreterPath, then python3."
+          "description": "Python interpreter that has codewalk installed (pip install \"codewalk @ git+https://github.com/balram-chauhan/codewalk\"). Empty: use python.defaultInterpreterPath, then python3."
         },
         "codewalk.narrator": {
           "type": "string",

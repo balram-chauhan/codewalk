@@ -18,7 +18,7 @@ import com.intellij.util.execution.ParametersListUtil
 @State(name = "CodewalkSettings", storages = [Storage("codewalk.xml")])
 class CodewalkSettings : PersistentStateComponent<CodewalkSettings.State> {
     class State {
-        /** How to run Codewalk, without "serve". Empty: `codewalk` on PATH, else `python3 -m codewalk`. */
+        /** How to run Codewalk, without "serve". Empty: `codewalk` on PATH or in the usual install folders, else `python3 -m codewalk`. */
         var engineCommand: String = ""
         /** auto | rules | endpoint | anthropic */
         var narrator: String = "auto"
@@ -46,9 +46,9 @@ class CodewalkSettings : PersistentStateComponent<CodewalkSettings.State> {
         if (configured.isNotEmpty()) {
             return ParametersListUtil.parse(configured) + "serve"
         }
-        PathEnvironmentVariableUtil.findInPath(if (SystemInfo.isWindows) "codewalk.exe" else "codewalk")?.let {
-            return listOf(it.absolutePath, "serve")
-        }
+        val installed = PathEnvironmentVariableUtil.findInPath(if (SystemInfo.isWindows) "codewalk.exe" else "codewalk")
+            ?: EngineLocator.find(SystemInfo.isWindows)
+        if (installed != null) return listOf(installed.absolutePath, "serve")
         return listOf(if (SystemInfo.isWindows) "python" else "python3", "-m", "codewalk", "serve")
     }
 
