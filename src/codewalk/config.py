@@ -13,17 +13,68 @@ Config file (``codewalk.json`` in the workspace, optional)::
       ]
     }
 
+For Java and Kotlin, the same file also takes (all optional)::
+
+    {
+      "language": "java",
+      "classpath": ["target/classes", "libs/*.jar"],
+      "source_paths": ["src/main/java"],
+      "java": "/usr/lib/jvm/temurin-21/bin/java",
+      "vm_args": ["-Dspring.profiles.active=walkthrough"],
+      "step_filters": ["com.acme.generated.*"],
+      "boundaries": [{"target": "com.acme.payments.PaymentGateway#charge", "response": {"status": "succeeded"}}]
+    }
+
+Without "classpath", Codewalk uses the compiled classes (target/classes,
+build/classes/...) plus the dependencies Maven or Gradle report.
+
 Input file: ``{"args": [...], "kwargs": {...}}``, or a plain object used as kwargs.
 """
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 from pathlib import Path
 from typing import Any
 
+from .java import is_java_project, looks_like_java_target
 from .model import Boundary, WalkConfig
+
+LANGUAGES = {"python": "python", "py": "python", "java": "java", "kotlin": "java", "jvm": "java", "scala": "java"}
+
+
+def detect_language(target: str, cwd: str, configured: str | None = None, python_path: list[str] | None = None) -> str:
+    """Python or Java. An explicit setting wins; otherwise the target and the project decide."""
+    if configured:
+        if configured.lower() not in LANGUAGES:
+            raise ValueError(f"unknown language '{configured}', expected python or java")
+        return LANGUAGES[configured.lower()]
+    if looks_like_java_target(target):
+        return "java"
+    left = target.rpartition(":")[0]
+    if left.endswith(".py"):
+        return "python"
+    if is_java_project(cwd):
+        rel = os.path.join(*left.split(".")) if left else ""
+        roots = (python_path or []) + [cwd, os.path.join(cwd, "src")]
+        has_python = rel and any(
+            os.path.isfile(os.path.join(r, rel + ".py")) or os.path.isfile(os.path.join(r, rel, "__init__.py")) for r in roots
+        )
+        return "python" if has_python else "java"
+    return "python"
+
+
+def _paths(base: str, entries: Any) -> list[str]:
+    """Resolve config paths against the config file's folder. Globs like libs/*.jar are expanded."""
+    if isinstance(entries, str):
+        entries = entries.split(os.pathsep)
+    out: list[str] = []
+    for entry in entries or []:
+        full = os.path.normpath(os.path.join(base, os.path.expanduser(str(entry))))
+        out += sorted(glob.glob(full)) if any(c in full for c in "*?[") else [full]
+    return out
 
 CONFIG_NAMES = ("codewalk.json", ".codewalk.json")
 
@@ -54,8 +105,9 @@ def split_input(data: Any) -> tuple[list[Any], dict[str, Any]]:
 def find_config(cwd: str, target: str | None = None) -> str | None:
     """Look next to a ``file.py`` target first, then in each parent up to ``cwd``."""
     folders: list[str] = []
-    left = (target or "").rpartition(":")[0]
-    if left.endswith(".py"):
+    head = (target or "").split("#")[0]
+    left = head.rpartition(":")[0] or head
+    if left.endswith((".py", ".java", ".kt")):
         folder = os.path.dirname(os.path.abspath(os.path.join(cwd, left)))
         while folder.startswith(cwd) and folder not in folders:
             folders.append(folder)
@@ -89,6 +141,10 @@ def build_config(
     max_steps: int | None = None,
     max_depth: int | None = None,
     python: str | None = None,
+    language: str | None = None,
+    classpath: list[str] | None = None,
+    source_paths: list[str] | None = None,
+    java: str | None = None,
 ) -> WalkConfig:
     cwd = os.path.abspath(cwd)
     config_path = config_path or find_config(cwd, target)
@@ -114,6 +170,16 @@ def build_config(
 
     args, kwargs = split_input(input_data)
     python_path = [os.path.normpath(os.path.join(base, p)) for p in file_cfg.get("python_path", [])] + [cwd]
+    lang = detect_language(target, cwd, language or file_cfg.get("language"), python_path)
+    jvm: dict[str, Any] = {}
+    if lang == "java":
+        jvm = {
+            "classpath": _paths(cwd, classpath) if classpath else _paths(base, file_cfg.get("classpath")) or None,
+            "source_paths": _paths(cwd, source_paths) if source_paths else _paths(base, file_cfg.get("source_paths")) or None,
+            "java": java or file_cfg.get("java"),
+            "vm_args": list(file_cfg.get("vm_args", [])),
+            "step_filters": list(file_cfg.get("step_filters", [])),
+        }
     return WalkConfig(
         target=target,
         args=args,
@@ -128,4 +194,6 @@ def build_config(
         max_depth=max_depth or int(file_cfg.get("max_depth", 4)),
         python_path=python_path,
         narrator=dict(file_cfg.get("narrator") or {}),
+        language=lang,
+        jvm=jvm,
     )

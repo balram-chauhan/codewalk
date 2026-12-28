@@ -47,3 +47,29 @@ export function functionAt(lines: string[], line: number): FunctionTarget | unde
   }
   return best;
 }
+
+// Java and Kotlin methods, from the text alone. The engine turns "path/File.java:method"
+// into the class name, and finds the classpath through Maven or Gradle.
+
+const JAVA_METHOD = /^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|protected|private|static|final|synchronized|abstract|default)\s+)*(?:<[^>]+>\s+)?[\w$.<>[\],?]+(?:\s*<[^=]*>)?(?:\[\])*\s+([A-Za-z_$][\w$]*)\s*\([^;=]*$/;
+const KOTLIN_FUN = /^\s*(?:[\w@]+\s+)*fun\s+(?:<[^>]+>\s+)?(?:[\w.]+\.)?([A-Za-z_]\w*)\s*\(/;
+const NOT_A_METHOD = /^\s*(?:return|new|throw|else|if|for|while|switch|catch|case|do|try)\b/;
+
+/** Every Java or Kotlin method in the file, by name. */
+export function listJvmMethods(lines: string[], kotlin: boolean): FunctionTarget[] {
+  const found: FunctionTarget[] = [];
+  lines.forEach((text, i) => {
+    if (NOT_A_METHOD.test(text)) { return; }
+    const m = (kotlin ? KOTLIN_FUN : JAVA_METHOD).exec(text);
+    // Constructors share the class's capitalized name; methods start lower case.
+    if (m && !/^[A-Z]/.test(m[1]) && !["if", "for", "while", "switch", "catch", "synchronized"].includes(m[1])) {
+      found.push({ qualname: m[1], line: i });
+    }
+  });
+  return found;
+}
+
+/** The last method that starts at or above `line` (0-based). */
+export function jvmMethodAt(lines: string[], line: number, kotlin: boolean): FunctionTarget | undefined {
+  return listJvmMethods(lines, kotlin).filter((m) => m.line <= line).pop();
+}

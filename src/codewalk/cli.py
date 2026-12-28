@@ -2,6 +2,7 @@
 
     codewalk run shop.checkout:checkout --input cart.json
     codewalk run app/orders.py:place_order --kwargs '{"order_id": 7}' -i
+    codewalk run com.acme.shop.CheckoutService#checkout --input cart.json     # Java / Kotlin
     codewalk replay walk.json
     codewalk serve          # JSON-RPC over stdio, used by editor plugins
     codewalk mcp            # MCP server for Claude Code, Cursor, Copilot and other agents
@@ -99,6 +100,9 @@ def cmd_run(ns: argparse.Namespace) -> int:
             max_steps=ns.max_steps,
             max_depth=ns.max_depth,
             python=ns.python,
+            language=ns.lang,
+            classpath=ns.classpath.split(os.pathsep) if ns.classpath else None,
+            java=ns.java,
         )
     except (OSError, ValueError) as exc:
         print(f"codewalk: {exc}", file=sys.stderr)
@@ -166,13 +170,20 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", help="run a function with your input and narrate every step")
-    run.add_argument("target", help="module:function or path/to/file.py:function (Class.method works too)")
+    run.add_argument(
+        "target",
+        help="Python: module:function or path/file.py:function (Class.method works too). "
+        "Java/Kotlin: com.acme.Class#method or path/to/Class.java:method",
+    )
     run.add_argument("--input", help="input as JSON, @file or file.json: {'args': [...], 'kwargs': {...}} or kwargs")
     run.add_argument("--args", help="positional arguments as a JSON list")
     run.add_argument("--kwargs", help="keyword arguments as a JSON object")
     run.add_argument("--config", help="config file (default: ./codewalk.json if present)")
     run.add_argument("--cwd", default=".", help="workspace folder (default: current folder)")
     run.add_argument("--python", help="interpreter for your code (default: this one)")
+    run.add_argument("--lang", choices=["python", "java", "kotlin"], help="language of the target (default: detected)")
+    run.add_argument("--classpath", "--cp", help="Java: classpath (default: target/classes or build/classes plus Maven/Gradle dependencies)")
+    run.add_argument("--java", help="Java: the java executable that runs your code (default: JAVA_HOME, then PATH)")
     run.add_argument("--stub", action="append", metavar="TARGET[=JSON]", help="intercept a call and return JSON instead")
     run.add_argument("--stub-raise", action="append", metavar="TARGET=Exc:msg", help="intercept a call and raise")
     run.add_argument("--live", action="append", metavar="TARGET", help="let this boundary really run (sandbox only)")

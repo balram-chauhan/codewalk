@@ -1,0 +1,9 @@
+{
+  "language": "java",
+  "classpath": ["target/classes"],
+  "goal": "why does a VIP get this price?",
+  "boundaries": [
+    {"target": "com.example.shop.PaymentGateway#charge", "response": {"id": "ch_123", "status": "succeeded"}},
+    {"target": "com.example.shop.EventPublisher#publish"}
+  ]
+}

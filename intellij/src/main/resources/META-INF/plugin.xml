@@ -1,0 +1,61 @@
+<idea-plugin>
+    <id>dev.codewalk.intellij</id>
+    <name>Codewalk</name>
+    <vendor url="https://github.com/balram-chauhan/codewalk">Codewalk</vendor>
+    <description><![CDATA[
+    <p>Walk through your code like a debugger, narrated by AI, with your own input data.</p>
+    <p>Click <b>▶</b> next to a Java, Kotlin or Python function and give it input as JSON. Codewalk runs the real
+    code under a debugger, highlights each line as it runs, shows the variables that changed and explains in plain
+    words why the code went where it did. Calls to payment APIs, queues and databases are intercepted, so nothing
+    real happens.</p>
+    <ul>
+      <li>Step into, step over, step out, or let the narrator choose; auto-play</li>
+      <li>Narration from your organization's LLM gateway or a local model (Ollama, LM Studio), offline rules, or the
+      Anthropic API if you opt in. Your code goes nowhere you didn't choose.</li>
+      <li>Uses the module's own classpath and JDK, and builds the module first</li>
+    </ul>
+    <p>Needs the Codewalk engine: <code>pipx install codewalk</code>.</p>
+    ]]></description>
+    <change-notes><![CDATA[
+    <p>0.2.0: first release. Java and Kotlin through the bundled JDI debug adapter, Python through debugpy.</p>
+    ]]></change-notes>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.xdebugger</depends>
+    <depends optional="true" config-file="codewalk-jvm.xml">com.intellij.modules.java</depends>
+
+    <extensionPoints>
+        <extensionPoint qualifiedName="dev.codewalk.targetProvider" interface="dev.codewalk.intellij.TargetProvider" dynamic="true"/>
+    </extensionPoints>
+
+    <extensions defaultExtensionNs="dev.codewalk">
+        <targetProvider implementation="dev.codewalk.intellij.PythonTargetProvider"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Codewalk" anchor="right" icon="/icons/toolWindow.svg"
+                    factoryClass="dev.codewalk.intellij.WalkToolWindowFactory"/>
+        <applicationConfigurable parentId="tools" instance="dev.codewalk.intellij.CodewalkConfigurable"
+                                 id="dev.codewalk.settings" displayName="Codewalk"/>
+        <notificationGroup id="Codewalk" displayType="BALLOON"/>
+        <runLineMarkerContributor language="Python" implementationClass="dev.codewalk.intellij.PythonLineMarker"/>
+    </extensions>
+
+    <actions>
+        <action id="Codewalk.WalkThrough" class="dev.codewalk.intellij.WalkThroughAction">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <group id="Codewalk.Toolbar">
+            <action id="Codewalk.Next" class="dev.codewalk.intellij.NextStepAction"/>
+            <action id="Codewalk.StepInto" class="dev.codewalk.intellij.StepIntoAction"/>
+            <action id="Codewalk.StepOver" class="dev.codewalk.intellij.StepOverAction"/>
+            <action id="Codewalk.StepOut" class="dev.codewalk.intellij.StepOutAction"/>
+            <action id="Codewalk.AutoPlay" class="dev.codewalk.intellij.AutoPlayAction"/>
+            <separator/>
+            <action id="Codewalk.Stop" class="dev.codewalk.intellij.StopWalkAction"/>
+            <action id="Codewalk.Restart" class="dev.codewalk.intellij.RestartWalkAction"/>
+            <separator/>
+            <action id="Codewalk.Settings" class="dev.codewalk.intellij.OpenSettingsAction"/>
+        </group>
+    </actions>
+</idea-plugin>

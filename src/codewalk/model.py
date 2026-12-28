@@ -50,6 +50,10 @@ class WalkConfig:
     max_depth: int = 4
     python_path: list[str] | None = None
     narrator: dict[str, Any] = field(default_factory=dict)
+    # "python" or "java" (Java, Kotlin and other JVM languages).
+    language: str = "python"
+    # JVM settings: classpath, source_paths, java, vm_args, step_filters.
+    jvm: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

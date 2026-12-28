@@ -8,7 +8,9 @@ import * as vscode from "vscode";
 import { EngineClient, Step } from "./engine";
 import { IdeNarrator, Narration } from "./ideModel";
 import { PanelCommand, WalkPanel } from "./panel";
-import { functionAt, listFunctions } from "./targets";
+import { functionAt, jvmMethodAt, listFunctions, listJvmMethods } from "./targets";
+
+const isJvm = (fsPath: string) => fsPath.endsWith(".java") || fsPath.endsWith(".kt");
 
 let active: Session | undefined;
 let output: vscode.OutputChannel;
@@ -28,7 +30,7 @@ export function activate(context: vscode.ExtensionContext) {
     currentLine,
     vscode.commands.registerCommand("codewalk.start", (uri?: vscode.Uri, qualname?: string) => start(context, uri, qualname)),
     vscode.commands.registerCommand("codewalk.stop", () => active?.dispose()),
-    vscode.languages.registerCodeLensProvider({ language: "python" }, new WalkLens()),
+    vscode.languages.registerCodeLensProvider([{ language: "python" }, { language: "java" }, { language: "kotlin" }], new WalkLens()),
   );
 }
 
@@ -40,7 +42,8 @@ class WalkLens implements vscode.CodeLensProvider {
   provideCodeLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
     if (!vscode.workspace.getConfiguration("codewalk").get<boolean>("codeLens", true)) { return []; }
     const lines = doc.getText().split(/\r?\n/);
-    return listFunctions(lines).map((fn) => new vscode.CodeLens(new vscode.Range(fn.line, 0, fn.line, 0), {
+    const found = isJvm(doc.uri.fsPath) ? listJvmMethods(lines, doc.uri.fsPath.endsWith(".kt")) : listFunctions(lines);
+    return found.map((fn) => new vscode.CodeLens(new vscode.Range(fn.line, 0, fn.line, 0), {
       title: "▶ Walk through",
       command: "codewalk.start",
       arguments: [doc.uri, fn.qualname],
@@ -92,8 +95,8 @@ async function pickInput(context: vscode.ExtensionContext, folder: vscode.Worksp
 async function start(context: vscode.ExtensionContext, uri?: vscode.Uri, qualname?: string) {
   const editor = vscode.window.activeTextEditor;
   const docUri = uri ?? editor?.document.uri;
-  if (!docUri || !docUri.fsPath.endsWith(".py")) {
-    void vscode.window.showWarningMessage("Codewalk: open a Python file and put the cursor in a function.");
+  if (!docUri || !(docUri.fsPath.endsWith(".py") || isJvm(docUri.fsPath))) {
+    void vscode.window.showWarningMessage("Codewalk: open a Python, Java or Kotlin file and put the cursor in a function.");
     return;
   }
   const folder = vscode.workspace.getWorkspaceFolder(docUri);
@@ -101,7 +104,10 @@ async function start(context: vscode.ExtensionContext, uri?: vscode.Uri, qualnam
   const doc = await vscode.workspace.openTextDocument(docUri);
   if (!qualname) {
     const line = editor && editor.document.uri.toString() === docUri.toString() ? editor.selection.active.line : 0;
-    qualname = functionAt(doc.getText().split(/\r?\n/), line)?.qualname;
+    const lines = doc.getText().split(/\r?\n/);
+    qualname = isJvm(docUri.fsPath)
+      ? jvmMethodAt(lines, line, docUri.fsPath.endsWith(".kt"))?.qualname
+      : functionAt(lines, line)?.qualname;
   }
   if (!qualname) { void vscode.window.showWarningMessage("Codewalk: put the cursor inside the function to walk through."); return; }
 

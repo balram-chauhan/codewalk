@@ -1,7 +1,7 @@
 {
   "name": "codewalk",
   "displayName": "Codewalk",
-  "description": "Walk through your code like a debugger, narrated by AI, with your own input data.",
+  "description": "Walk through your Python, Java or Kotlin code like a debugger, narrated by AI, with your own input data.",
   "version": "0.1.0",
   "publisher": "codewalk",
   "license": "MIT",
@@ -25,7 +25,9 @@
     "code review"
   ],
   "activationEvents": [
-    "onLanguage:python"
+    "onLanguage:python",
+    "onLanguage:java",
+    "onLanguage:kotlin"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -45,7 +47,7 @@
       "editor/context": [
         {
           "command": "codewalk.start",
-          "when": "editorLangId == python",
+          "when": "editorLangId == python || editorLangId == java || editorLangId == kotlin",
           "group": "navigation@90"
         }
       ]
@@ -88,7 +90,7 @@
         "codewalk.codeLens": {
           "type": "boolean",
           "default": true,
-          "description": "Show a 'Walk through' link above Python functions."
+          "description": "Show a 'Walk through' link above Python functions and Java/Kotlin methods."
         },
         "codewalk.ideModelFamily": {
           "type": "string",
