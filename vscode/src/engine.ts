@@ -51,7 +51,7 @@ export class EngineClient {
     this.proc.on("error", (err) => this.failAll(err));
     this.proc.on("exit", (code) => {
       const hint = this.stderr.includes("No module named codewalk")
-        ? "codewalk is not installed for this interpreter. Run: pip install 'codewalk[ai]'"
+        ? `codewalk is not installed for ${python}. Run: "${python}" -m pip install "codewalk @ git+https://github.com/balram-chauhan/codewalk"`
         : `codewalk engine exited (${code}). ${this.stderr.slice(-400)}`;
       this.failAll(new Error(hint));
     });
