@@ -22,6 +22,14 @@ class PythonTargetProvider : TargetProvider {
         return WalkTarget("$relative:${fn.qualname}", "python", fn.qualname, file, mapOf("python" to pythonInterpreter(element.project)))
     }
 
+    override fun sampleInput(element: PsiElement): String? {
+        val psiFile = element.containingFile ?: return null
+        val document = PsiDocumentManager.getInstance(element.project).getDocument(psiFile) ?: return null
+        val lines = document.text.lines()
+        val fn = PythonFunctions.at(lines, document.getLineNumber(element.textOffset.coerceIn(0, document.textLength))) ?: return null
+        return PythonSample(lines).forFunction(fn.line)
+    }
+
     /** The project's Python interpreter, if the project has one, to run the code with. */
     private fun pythonInterpreter(project: Project): String? {
         val sdk = ProjectRootManager.getInstance(project).projectSdk ?: return null

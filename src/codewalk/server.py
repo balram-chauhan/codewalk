@@ -16,7 +16,8 @@ plugin for any IDE only has to start ``codewalk serve`` and send these:
   ``"java": "/path/to/bin/java"``. IDE plugins pass the module's classpath so no
   build tool has to run.
 
-  -> ``{"sessionId": "1"}``
+  -> ``{"sessionId": "1", "narrator": "RuleNarrator", "model": null}``. ``narrator`` says who
+  explains the steps, so a plugin can tell the developer when no AI is connected.
 
 ``walkthrough/next`` params ``{"sessionId": "1", "action": "step_over"}`` (action optional;
   without it the narrator's choice is used) -> ``{"step": Step}``. A step with
@@ -86,7 +87,7 @@ class Server:
         narrator = make_narrator(params.get("narrator", "auto"), model=params.get("model"), settings=config.narrator)
         session_id = str(next(self._ids))
         self.sessions[session_id] = _Session(Walkthrough(config, narrator))
-        return {"sessionId": session_id, "narrator": type(narrator).__name__}
+        return {"sessionId": session_id, "narrator": type(narrator).__name__, "model": getattr(narrator, "model", None)}
 
     def _session(self, params: dict[str, Any]) -> _Session:
         session = self.sessions.get(str(params.get("sessionId")))

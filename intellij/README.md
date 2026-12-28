@@ -8,10 +8,12 @@ version 2024.3 or newer. Java and Kotlin need the Java plugin, which IntelliJ ID
 2. Install the plugin: **Settings > Plugins > ⚙ > Install Plugin from Disk**, and pick the zip
    (from a CI run, or `./gradlew buildPlugin`, which writes `build/distributions/`).
 3. Click **▶** next to a method, or right-click inside one and choose **Walk Through This Function**.
-4. Type the input as JSON. Codewalk builds the module, runs the method with the module's classpath and
+4. Change the sample input to the case you want to see. Codewalk builds the module, runs the method with the module's classpath and
    JDK, and opens the **Codewalk** tool window.
+5. **Edit Input** in the tool window changes the input and runs again.
 
-**Settings > Tools > Codewalk** sets the engine command and who explains the code: your
+**Settings > Tools > Codewalk** sets the engine command and who explains the code. The default is offline rules,
+without AI. **Find a Model on This Computer** fills in a running Ollama or LM Studio. You can also use your
 organization's gateway or a local model, offline rules, or the Anthropic API if you opt in.
 To use the model of an AI assistant instead, add `codewalk mcp` as an MCP server in that assistant.
 

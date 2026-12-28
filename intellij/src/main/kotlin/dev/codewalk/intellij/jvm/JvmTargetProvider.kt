@@ -14,6 +14,7 @@ import com.intellij.psi.PsiModifier
 import com.intellij.psi.util.ClassUtil
 import com.intellij.task.ProjectTaskManager
 import dev.codewalk.intellij.CodewalkSettings
+import dev.codewalk.intellij.SampleInput
 import dev.codewalk.intellij.TargetProvider
 import dev.codewalk.intellij.WalkTarget
 import org.jetbrains.uast.UClass
@@ -31,6 +32,9 @@ class JvmTargetProvider : TargetProvider {
         val method = enclosingMethod(element) ?: return null
         return targetFor(method, element)
     }
+
+    override fun sampleInput(element: PsiElement): String? =
+        enclosingMethod(element)?.let { SampleInput.format(JvmSample.forMethod(it.javaPsi)) }
 
     companion object {
         fun enclosingMethod(element: PsiElement): UMethod? {

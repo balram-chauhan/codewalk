@@ -29,6 +29,11 @@ class WalkService(private val project: Project) : Disposable {
     private var panel: WalkPanel? = null
     private var lastStart: Triple<WalkTarget, JsonElement?, String?>? = null
 
+    /** Who explains the current steps, once the engine has started. */
+    @Volatile var explainer: Explainer? = null
+        private set
+    val lastInput: JsonElement? get() = lastStart?.second
+
     val steps = mutableListOf<Step>()
     val isRunning: Boolean get() = session != null
     val isBusy: Boolean get() = busyFlag.get()
@@ -47,6 +52,7 @@ class WalkService(private val project: Project) : Disposable {
         stop()
         lastStart = Triple(target, input, goal)
         steps.clear()
+        explainer = null
         ToolWindowManager.getInstance(project).getToolWindow("Codewalk")?.show()
         panel?.starting(target)
         busyFlag.set(true)
@@ -68,6 +74,7 @@ class WalkService(private val project: Project) : Disposable {
                 params.putAll(narrator)
                 params.putAll(target.launch)
                 val started = client.request("walkthrough/start", params)
+                explainer = Explainer.from(started, narrator["model"] as? String)
                 session = Session(client, started.get("sessionId").asString, target)
                 fetch(null)
             } catch (e: Throwable) {
@@ -79,6 +86,18 @@ class WalkService(private val project: Project) : Disposable {
     fun restart() {
         val (target, input, goal) = lastStart ?: return
         start(target, input, goal)
+    }
+
+    /** Opens the input dialog for the last walkthrough, with the input it ran with. */
+    fun editInput() {
+        if (!canRestart) return
+        val target = lastStart?.first ?: return
+        autoPlay = false
+        val element = target.anchor?.element
+        if (element != null && WalkThroughAction.walkAt(project, element)) return
+        // The function was moved or renamed since: run it as it was found the first time.
+        val provider = TargetProvider.EP.extensionList.firstOrNull { it.handles(target) } ?: return
+        WalkThroughAction.walk(project, provider, target)
     }
 
     /** The next step: the narrator's choice of move, or [move]. */

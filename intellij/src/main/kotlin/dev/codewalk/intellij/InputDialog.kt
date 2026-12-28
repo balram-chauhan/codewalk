@@ -32,7 +32,7 @@ class InputDialog(private val project: Project, private val target: WalkTarget) 
     init {
         title = "Walk Through ${target.displayName}"
         val props = PropertiesComponent.getInstance(project)
-        area.text = props.getValue(key) ?: if (target.language == "java") "[\n  \n]" else "{\n  \n}"
+        area.text = props.getValue(key)?.takeIf { it !in EMPTY } ?: target.sample ?: if (target.language == "java") EMPTY[0] else EMPTY[1]
         area.font = EditorColorsManager.getInstance().globalScheme.getFont(com.intellij.openapi.editor.colors.EditorFontType.PLAIN)
             .deriveFont(Font.PLAIN)
         goal.text = props.getValue(goalKey).orEmpty()
@@ -47,12 +47,16 @@ class InputDialog(private val project: Project, private val target: WalkTarget) 
             } else {
                 "Keyword arguments as a JSON object, a list of positional arguments, or {\"args\": [...], \"kwargs\": {...}}."
             }
-            comment(hint)
+            comment(if (target.sample == null) hint else "$hint The sample is made from the parameters: change the values to the case you want to see.")
         }
         row {
             scrollCell(area).align(Align.FILL)
         }.resizableRow()
         row {
+            target.sample?.let { sample ->
+                button("Use Sample Input") { area.text = sample }
+                    .applyToComponent { toolTipText = "Replace the input with an example made from the function's parameters" }
+            }
             button("Load from JSON File…") {
                 val descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor("json")
                 FileChooser.chooseFile(descriptor, project, null)?.let { area.text = VfsUtilCore.loadText(it) }
@@ -84,5 +88,10 @@ class InputDialog(private val project: Project, private val target: WalkTarget) 
         props.setValue(key, area.text)
         props.setValue(goalKey, goal.text)
         super.doOKAction()
+    }
+
+    private companion object {
+        /** What the dialog shows without a sample. Earlier versions saved it when it was left as it was. */
+        val EMPTY = listOf("[\n  \n]", "{\n  \n}")
     }
 }
